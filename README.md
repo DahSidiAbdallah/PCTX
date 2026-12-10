@@ -28,7 +28,7 @@ PCTX doesn't host anything itself. It pulls from these places and puts the resul
 
 - **Patches** (widescreen, no-interlacing, 60 FPS, bug fixes): PCSX2's official [patches repository](https://github.com/PCSX2/pcsx2_patches).
 - **Cheats**: [GameHacking.org](https://gamehacking.org), the biggest PS2 code database, plus two community `.pnach` collections on GitHub and a built-in list. Duplicates are merged.
-- **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive and Pixeldrain download and install in one go, including `.zip`, `.7z` and `.rar`. Packs on sites like MEGA, MediaFire or forums open in your browser, and paid packs link to the creator's page.
+- **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain download and install in one go, including `.zip`, `.7z` and `.rar`. For sites that only give files to a browser, like MediaFire or forum threads, PCTX opens the page in its own small download window: click the site's download button and PCTX installs the pack as soon as it's done. Paid packs link to the creator's page.
 - **Compatibility and known fixes**: PCSX2's game database (`GameIndex.yaml`).
 - **Covers**: the [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) collection.
 

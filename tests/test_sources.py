@@ -138,3 +138,57 @@ def test_gameindex_info():
     assert mgs["compatLabel"] == "Perfect" and mgs["fixes"] == [{"kind": "Game fix", "what": "InstantDMAHack", "why": "Fixes missing text."}]
     assert pcsx2_gameindex.info("SLUS-29999")["fixes"] == []
     assert pcsx2_gameindex.info("SLUS-00000") is None
+
+
+def _mega_fixture(plain_name="Pack.rar"):
+    """A fake MEGA file: link key, encrypted name attribute, and the AES pieces."""
+    import base64
+    import json
+    import struct
+    from Cryptodome.Cipher import AES
+    raw = bytes(range(32))
+    key_b64 = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    a = struct.unpack(">8I", raw)
+    aes_key = struct.pack(">4I", a[0] ^ a[4], a[1] ^ a[5], a[2] ^ a[6], a[3] ^ a[7])
+    attr = b"MEGA" + json.dumps({"n": plain_name}).encode()
+    attr += b"\0" * (-len(attr) % 16)
+    at = base64.urlsafe_b64encode(AES.new(aes_key, AES.MODE_CBC, iv=b"\0" * 16).encrypt(attr)).decode().rstrip("=")
+    return key_b64, at
+
+
+def test_mega_links_and_info():
+    import mega
+    key_b64, at = _mega_fixture()
+    assert len(key_b64) == 43
+    assert mega.parse_link(f"https://mega.nz/file/AbCd1234#{key_b64}") == ("AbCd1234", key_b64)
+    assert mega.parse_link(f"https://mega.nz/#!AbCd1234!{key_b64}") == ("AbCd1234", key_b64)
+    assert mega.parse_link("https://mega.nz/folder/AbCd1234#xyz") is None
+    info = mega.file_info(f"https://mega.nz/file/AbCd1234#{key_b64}", "test",
+                          http_post=lambda payload: [{"s": 123, "at": at, "g": "https://example.invalid/dl"}])
+    assert info == {"name": "Pack.rar", "size": 123, "url": "https://example.invalid/dl"}
+    import pytest
+    with pytest.raises(mega.MegaError, match="quota"):
+        mega.file_info(f"https://mega.nz/file/AbCd1234#{key_b64}", "test", http_post=lambda p: [-17])
+
+
+def test_mega_decrypts_in_chunks():
+    import mega
+    from Cryptodome.Cipher import AES
+    from Cryptodome.Util import Counter
+    key_b64, _ = _mega_fixture()
+    key, counter = mega._keys(key_b64)
+    plain = b"Rar!\x1a\x07\x01\x00" + bytes(range(256)) * 50
+    enc = AES.new(key, AES.MODE_CTR, counter=Counter.new(128, initial_value=counter)).encrypt(plain)
+    dec = mega.decryptor(key_b64)
+    out = b"".join(dec(enc[i:i + 1000]) for i in range(0, len(enc), 1000))   # odd chunk sizes
+    assert out == plain
+
+
+def test_catalog_mega_pack_downloads_natively():
+    key_b64, _ = _mega_fixture()
+    url = f"https://mega.nz/file/AbCd1234#{key_b64}"
+    p = {"key": "k", "name": "God of War II", "title": "God of War II", "serials": ["SCUS-97481"], "creators": ["x"],
+         "type": "", "completeness": "", "cost": "free", "dl_url": url, "dl_host": "mega", "dl_kind": "file",
+         "dl_status": "resolved", "source_url": ""}
+    c = texture_catalog.to_candidate(p, True)
+    assert c["mega_url"] == url and "manual_url" not in c

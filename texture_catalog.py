@@ -131,6 +131,7 @@ def find(packs: List[dict], serial: str, title: str = "") -> List[dict]:
 _GDRIVE_ID = re.compile(r"(?:drive|docs)\.google\.com/(?:file/d/|(?:u/\d+/)?(?:uc|open)\?(?:[^#]*&)?id=)([\w-]{20,})"
                         r"|drive\.usercontent\.google\.com/(?:u/\d+/)?(?:download|uc)\?(?:[^#]*&)?id=([\w-]{20,})")
 _PIXELDRAIN_ID = re.compile(r"pixeldrain\.com/(?:u|api/file)/([\w]+)")
+_MEGA_FILE = re.compile(r"mega(?:\.co)?\.nz/(?:file/[\w-]{8}#[\w-]{43}|#![\w-]{8}![\w-]{43})")
 
 
 def direct_download_url(url: str) -> str:
@@ -168,6 +169,8 @@ def to_candidate(p: dict, serial_match: bool) -> Optional[dict]:
         m = re.search(r"github\.com/([^/]+/[^/?#]+)", url)
         if m:
             return dict(base, github_repo=m.group(1).removesuffix(".git"))
+    if _MEGA_FILE.search(url or ""):
+        return dict(base, mega_url=url, page_url=url)
     direct = direct_download_url(url)
     if direct:
         return dict(base, direct_url=direct, page_url=url)

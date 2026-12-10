@@ -162,6 +162,7 @@ except Exception:
 import cheat_online
 from cheat_online import fetch_and_cache_cheats
 import gamehacking
+import mega
 import pcsx2_gameindex
 import theme
 import icons
@@ -188,7 +189,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.1.4"
 USER_AGENT = "PCTX/1.1"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -1182,6 +1183,8 @@ def resolve_texture_source(entry: dict) -> Optional[Tuple[str, str, str]]:
         return None
     if entry.get('archive_org_id'):
         return resolve_archive_org_asset(entry['archive_org_id'], entry.get('asset_pattern', ''))
+    if entry.get('mega_url'):
+        return entry.get('name') or 'MEGA download', 'MEGA', entry['mega_url']
     if entry.get('direct_url'):
         return entry.get('name') or 'Direct Download', 'direct', entry['direct_url']
     if entry.get('github_repo'):
@@ -6474,7 +6477,7 @@ def texture_candidate_label(t: dict) -> str:
     if t.get('paid'):
         label += "  \u00b7  paid: opens the creator's page"
     elif t.get('manual_url'):
-        label += "  \u00b7  opens in your browser to download by hand"
+        label += "  \u00b7  download it in PCTX's download window"
     elif t.get('archive_org_id'):
         label += f"  \u00b7  Internet Archive ({source_ref})"
     elif t.get('github_repo') and not t.get('verified', True):
@@ -6797,6 +6800,133 @@ class GraphicsDialog(QDialog):
         btns.rejected.connect(self.reject)
         row.addWidget(btns)
         lay.addLayout(row)
+
+
+class BrowserDownloadDialog(QDialog):
+    """A small browser for texture packs on sites that only hand files to a
+    real browser (MediaFire, forum threads, OneDrive ...). You click the
+    site's download button as usual; PCTX catches the file and installs it.
+    A click on a MEGA or Google Drive file link is handed to PCTX's own
+    downloader instead. Uses a private profile that keeps nothing."""
+
+    # Pop-up windows are allowed only when they go to one of these.
+    FILE_HOSTS = ("mediafire", "mega.nz", "google.com", "googleusercontent", "pixeldrain", "1drv.ms", "onedrive",
+                  "sharepoint", "dropbox", "yandex", "mail.ru", "gofile", "moddb", "archive.org", "github")
+
+    def __init__(self, url: str, pack_name: str, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+        self._Req = QWebEngineDownloadRequest
+        self.setWindowTitle(f"Download {pack_name}")
+        self.resize(1100, 760)
+        self.file_path = ""        # set when a download finished here
+        self.native_url = ""       # set when a link PCTX downloads itself was clicked
+        self._url = url
+        self._download = None
+        self._popups = []
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        self.note = QLabel("Click the download button on this page. PCTX installs the pack as soon as it has "
+                           "downloaded; you don't need to save it anywhere.")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        self.bar = QProgressBar()
+        self.bar.setVisible(False)
+        lay.addWidget(self.bar)
+
+        dialog = self
+
+        class _Page(QWebEnginePage):
+            popup = False
+
+            def acceptNavigationRequest(self, qurl, nav_type, is_main_frame):
+                link = qurl.toString()
+                if mega.is_file_link(link) or texture_catalog.direct_download_url(link):
+                    dialog.native_url = link
+                    QTimer.singleShot(0, dialog.accept)
+                    return False
+                if self.popup:
+                    # New windows are mostly ads (MediaFire opens one with every
+                    # download). Only links to file hosts get through, shown in
+                    # the main view; everything else is dropped.
+                    host = qurl.host().lower()
+                    if any(h in host for h in BrowserDownloadDialog.FILE_HOSTS):
+                        dialog.view.setUrl(qurl)
+                    return False
+                return super().acceptNavigationRequest(qurl, nav_type, is_main_frame)
+
+            def createWindow(self, _type):
+                page = _Page(dialog.profile, dialog)
+                page.popup = True
+                dialog._popups.append(page)
+                return page
+
+        self.profile = QWebEngineProfile(self)          # no name: private, nothing kept
+        self.profile.downloadRequested.connect(self._on_download)
+        self.view = QWebEngineView(self)
+        self.view.setPage(_Page(self.profile, self.view))
+        lay.addWidget(self.view, 1)
+
+        row = QHBoxLayout()
+        ext = QPushButton("Open in my browser instead")
+        ext.clicked.connect(self._open_external)
+        row.addWidget(ext)
+        row.addStretch(1)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        lay.addLayout(row)
+        self.view.setUrl(QUrl(url))
+
+    def _open_external(self):
+        QDesktopServices.openUrl(QUrl(self._url))
+        self.reject()
+
+    def _on_download(self, req):
+        name = req.suggestedFileName() or "download"
+        if self._download is not None or not name.lower().endswith(textures_install.ARCHIVE_EXTS):
+            req.cancel()
+            if self._download is None:
+                self.note.setText(f"'{name}' isn't a .zip, .7z or .rar archive, so PCTX skipped it. "
+                                  "Look for the texture pack's own download button.")
+            return
+        folder = os.path.join(os.path.expanduser('~'), '.pcsx2_manager_tmp')
+        os.makedirs(folder, exist_ok=True)
+        req.setDownloadDirectory(folder)
+        safe = re.sub(r'[^\w.-]+', '_', name)
+        req.setDownloadFileName(f"browser_{int(time.time())}_{safe}")
+        self._download = req
+        req.receivedBytesChanged.connect(self._on_progress)
+        req.isFinishedChanged.connect(self._on_finished)
+        req.accept()
+        self.note.setText(f"Downloading {name}…")
+        self.bar.setVisible(True)
+        self.bar.setRange(0, 0)
+
+    def _on_progress(self):
+        req = self._download
+        total, got = req.totalBytes(), req.receivedBytes()
+        if total > 0:
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(int(got * 1000 / total))
+            self.bar.setFormat(f"{got // 1048576} of {total // 1048576} MB")
+
+    def _on_finished(self):
+        req = self._download
+        if req.state() == self._Req.DownloadState.DownloadCompleted:
+            self.file_path = os.path.join(req.downloadDirectory(), req.downloadFileName())
+            self.accept()
+        else:
+            self._download = None
+            self.bar.setVisible(False)
+            self.note.setText("The download didn't finish. Try the download button again.")
+
+    def reject(self):
+        if self._download is not None and not self._download.isFinished():
+            self._download.cancel()
+        super().reject()
 
 
 def compat_html(info: dict, muted: str) -> str:
@@ -8830,7 +8960,7 @@ class LibraryView(QWidget):
         if catalog:
             paid = sum(1 for c in cat if c.get('paid'))
             log.append(f"Texture-pack catalog: {len(cat)} pack(s) listed for this game"
-                       + (f" ({auto} downloadable here, {len(cat) - auto - paid} through your browser, {paid} paid)."
+                       + (f" ({auto} download directly, {len(cat) - auto - paid} through PCTX's download window, {paid} paid)."
                           if cat else "."))
 
         if any(not c.get('manual_url') for c in found):
@@ -9140,6 +9270,8 @@ class LibraryView(QWidget):
         for f in followups:
             if f[0] == "open_url":
                 QDesktopServices.openUrl(QUrl(f[1]))
+            elif f[0] == "browser_download":
+                QTimer.singleShot(0, lambda f=f: self._browser_download(*f[1:]))
             elif f[0] == "offer_source":
                 if ask:
                     self._offer_save_texture_source(*f[1:])
@@ -9281,14 +9413,18 @@ class LibraryView(QWidget):
         followups = followups if followups is not None else []
         if entry.get('ai_upscale'):
             return self._install_ai_upscale(game, textures_dir, progress)
+        if entry.get('manual_url') and not entry.get('paid'):
+            # A site that only gives files to a real browser: open it in PCTX's
+            # download window, which installs whatever the user downloads there.
+            followups.append(("browser_download", game.serial, entry.get('name', 'texture pack'),
+                              entry['manual_url'], textures_dir))
+            return f"Textures: '{entry.get('name', 'this pack')}' opened in PCTX's download window."
         if entry.get('manual_url'):
-            # A source this app won't fetch automatically (e.g. a mega.nz link
-            # found by hand) -- open it for the user instead of pretending it's
-            # a normal download.
+            # Paid packs: the creator's page, in the user's own browser.
             followups.append(("open_url", entry['manual_url']))
             dest = os.path.join(textures_dir, game.serial, texture_upscale.TEXTURE_REPLACEMENT_SUBDIR)
-            return (f"Textures: '{entry.get('name', 'this pack')}' opened in your browser -- "
-                    f"this app can't auto-download from that host, so extract it into {dest} yourself.")
+            return (f"Textures: '{entry.get('name', 'this pack')}' is a paid pack, so the creator's page opened "
+                    f"in your browser. Once you have it, extract it into {dest}.")
         try:
             resolved = resolve_texture_source(entry)
             if not resolved or not resolved[2]:
@@ -9299,18 +9435,27 @@ class LibraryView(QWidget):
             os.makedirs(tmp_dir, exist_ok=True)
             partial = os.path.join(tmp_dir, f"{game.serial}_texture_pack.part")
             progress(f"Downloading {display_name}…")
-            resp = requests.get(download_url, timeout=60, stream=True, headers={'User-Agent': USER_AGENT})
-            resp.raise_for_status()
-            total = int(resp.headers.get('content-length') or 0)
-            got = 0
-            with open(partial, 'wb') as f:
-                for chunk in resp.iter_content(chunk_size=1024 * 256):
-                    if chunk:
-                        f.write(chunk)
-                        got += len(chunk)
-                        if total:
-                            progress(f"Downloading {display_name}… {got * 100 // total}% "
-                                     f"({got // 1048576} of {total // 1048576} MB)")
+
+            def report(got, total):
+                if total:
+                    progress(f"Downloading {display_name}… {got * 100 // total}% "
+                             f"({got // 1048576} of {total // 1048576} MB)")
+            if entry.get('mega_url'):
+                try:
+                    mega.download(download_url, partial, USER_AGENT, report)
+                except mega.MegaError as e:
+                    return f"Textures: couldn't download '{display_name}' from MEGA: {e}."
+            else:
+                resp = requests.get(download_url, timeout=60, stream=True, headers={'User-Agent': USER_AGENT})
+                resp.raise_for_status()
+                total = int(resp.headers.get('content-length') or 0)
+                got = 0
+                with open(partial, 'wb') as f:
+                    for chunk in resp.iter_content(chunk_size=1024 * 256):
+                        if chunk:
+                            f.write(chunk)
+                            got += len(chunk)
+                            report(got, total)
             # Hosts like Google Drive don't put the type in the link, so go by
             # the file's first bytes. A web page here means the host wanted a
             # browser (a sign-in, a quota page ...): hand it over to one.
@@ -9321,10 +9466,25 @@ class LibraryView(QWidget):
                 os.remove(partial)
                 page = entry.get('page_url') or download_url
                 followups.append(("open_url", page))
-                return (f"Textures: '{display_name}' didn't download as an archive, so it was opened in your "
-                        f"browser instead. Download it there, then install it from the Texture Manager.")
+                return (f"Textures: '{display_name}' didn't come down as an archive (the host probably wants a "
+                        f"browser), so it was opened in your browser. Download it there, then install it from "
+                        f"the Texture Manager.")
             local_archive = partial[:-len('.part')] + ext
             os.replace(partial, local_archive)
+            line = self._install_texture_archive(game, textures_dir, display_name, local_archive, source_label, progress)
+            if line.startswith("Textures: installed") and not entry.get('verified', True):
+                followups.append(("offer_source", game.serial, entry, download_url))
+            return line
+        except Exception as e:
+            logger.error(f"[LibraryView] Textures install failed for {game.serial}: {e}")
+            return f"Textures: error -- {e}"
+
+    def _install_texture_archive(self, game: GameEntry, textures_dir: str, display_name: str,
+                                 local_archive: str, source_label: str, progress=None) -> str:
+        """Unpack a downloaded pack into the folder PCSX2 loads it from, then
+        delete the download. Runs on a worker thread."""
+        progress = progress or (lambda _t: None)
+        try:
             progress("Extracting texture pack…")
 
             # PCSX2 only loads texture replacements from <textures_dir>/<serial>/replacements/
@@ -9342,8 +9502,6 @@ class LibraryView(QWidget):
                 pass
 
             if installed:
-                if not entry.get('verified', True):
-                    followups.append(("offer_source", game.serial, entry, download_url))
                 return f"Textures: installed '{display_name}' from {source_label}."
             msg = failures[0][2] if failures else "install failed"
             return f"Textures: found a pack but install failed -- {msg}"
@@ -9416,6 +9574,36 @@ class LibraryView(QWidget):
         textures_installed = bool(existing_tex_dir) and os.path.isdir(existing_tex_dir) and bool(os.listdir(existing_tex_dir))
 
         return cheats_installed, textures_installed
+
+    def _browser_download(self, serial: str, name: str, url: str, textures_dir: str):
+        """Let the user download a pack in PCTX's download window, then install it."""
+        game = self.games.get(serial)
+        if not game:
+            return
+        dlg = BrowserDownloadDialog(url, name, parent=self.window())
+        if dlg.exec() != QDialog.Accepted:
+            return
+        if dlg.native_url:
+            key = 'mega_url' if mega.is_file_link(dlg.native_url) else 'direct_url'
+            link = dlg.native_url if key == 'mega_url' else texture_catalog.direct_download_url(dlg.native_url)
+            entry = {'name': name, key: link, 'page_url': dlg.native_url}
+
+            def work(progress):
+                return self._install_texture_entry(game, textures_dir, entry, progress)
+        elif dlg.file_path:
+            def work(progress):
+                return self._install_texture_archive(game, textures_dir, name, dlg.file_path, "your download", progress)
+        else:
+            return
+
+        def done(line, error):
+            if self.ui_mode != theme.MODE_BIG_PICTURE:
+                self.parent.hide_progress()
+            self._report([line or f"Textures: install failed -- {error}"])
+        if self.ui_mode != theme.MODE_BIG_PICTURE:
+            self.parent.show_progress(0, 0, f"Installing {name}…")
+        self._run_task(work, done, None if self.ui_mode == theme.MODE_BIG_PICTURE
+                       else (lambda t: self.parent.show_progress(0, 0, t)))
 
     def _report(self, results: List[str]):
         """Show the outcome of an install -- status bar in Classic, a toast over
