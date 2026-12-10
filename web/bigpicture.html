@@ -284,6 +284,9 @@
   @media (max-aspect-ratio: 4/3) { #details .dcover { width: 15rem; } #details { gap: 2rem; padding: 1rem 2rem; } }
   #dactions { display: flex; gap: .75rem; flex-wrap: wrap; }
   .dpanels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+  .dpanel.wide { grid-column: 1 / -1; min-height: 0; }
+  .compat { font-weight: 700; font-size: 1.15rem; margin-bottom: .3rem; } .compat.ok { color: var(--ok); } .compat.warn { color: var(--warn); } .compat.bad { color: var(--danger); }
+  .dline .why { color: var(--muted); }
   .dpanel { background: rgba(22,29,38,.74); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.2rem; min-height: 9.5rem; }
   .dpanel h3 { margin: 0 0 .55rem; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .dline { display: flex; gap: .6rem; align-items: center; padding: .28rem 0; color: var(--muted); font-size: .95rem; }
@@ -1482,7 +1485,20 @@ function renderDetails() {
     `</div><div class="dpanel"><h3>Recent sessions</h3>` +
       (d.sessions.length ? d.sessions.slice(0, 5).map((s) => `<div class="dline on"><span>${esc(new Date(s.start * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}</span><span class="grow"></span><span>${s.minutes} min</span></div>`).join('')
         : `<div class="dline"><span>${dData ? 'Sessions you start from PCTX are listed here. Play time above also counts games started from PCSX2.' : 'Loading…'}</span></div>`) +
-    `</div></div></div>`;
+    `</div>${compatPanel(d.pcsx2)}</div></div>`;
+}
+// PCSX2's own rating and the fixes it applies for this game (its GameIndex).
+function compatPanel(c) {
+  if (!c) return '';
+  const rec = c.fixes.filter((f) => f.kind === 'Recommended'), auto = c.fixes.filter((f) => f.kind !== 'Recommended');
+  const tone = c.compat >= 5 ? 'ok' : c.compat >= 3 ? 'warn' : c.compat ? 'bad' : '';
+  return `<div class="dpanel wide"><h3>PCSX2 compatibility</h3><div class="compat ${tone}">${esc(c.compatLabel)}</div>` +
+    rec.map((f) => `<div class="dline on">${svg('info')}<span>Recommended: ${esc(f.what)}${f.why ? ` <span class="why">(${esc(f.why)})</span>` : ''}</span></div>`).join('') +
+    (auto.length ? `<div class="dline"><span>PCSX2 applies ${auto.length} fix${auto.length === 1 ? '' : 'es'} for this game by itself:</span></div>` +
+      auto.slice(0, 4).map((f) => `<div class="dline on">${svg('check')}<span>${esc(f.why || f.what)}</span></div>`).join('') +
+      (auto.length > 4 ? `<div class="dline"><span>and ${auto.length - 4} more</span></div>` : '')
+      : rec.length ? '' : `<div class="dline"><span>Runs without any special fixes.</span></div>`) +
+    `</div>`;
 }
 function runDetailAction(id) {
   const it = detailsFor; if (!it) return;

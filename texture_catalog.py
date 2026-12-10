@@ -128,6 +128,26 @@ def find(packs: List[dict], serial: str, title: str = "") -> List[dict]:
     return hits
 
 
+_GDRIVE_ID = re.compile(r"(?:drive|docs)\.google\.com/(?:file/d/|(?:u/\d+/)?(?:uc|open)\?(?:[^#]*&)?id=)([\w-]{20,})"
+                        r"|drive\.usercontent\.google\.com/(?:u/\d+/)?(?:download|uc)\?(?:[^#]*&)?id=([\w-]{20,})")
+_PIXELDRAIN_ID = re.compile(r"pixeldrain\.com/(?:u|api/file)/([\w]+)")
+
+
+def direct_download_url(url: str) -> str:
+    """A link that downloads the file itself, for hosts that offer one to
+    anyone: public Google Drive files and Pixeldrain. '' for anything else
+    (folders, MEGA, MediaFire, forum threads ...), which stays a browser link."""
+    url = url or ""
+    m = _GDRIVE_ID.search(url)
+    if m:
+        fid = m.group(1) or m.group(2)
+        return f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t"
+    m = _PIXELDRAIN_ID.search(url)
+    if m:
+        return f"https://pixeldrain.com/api/file/{m.group(1)}?download"
+    return ""
+
+
 def to_candidate(p: dict, serial_match: bool) -> Optional[dict]:
     """A texture candidate in PCTX's usual shape, or None if there's nothing usable."""
     who = ", ".join(p["creators"]) or "unknown author"
@@ -148,6 +168,9 @@ def to_candidate(p: dict, serial_match: bool) -> Optional[dict]:
         m = re.search(r"github\.com/([^/]+/[^/?#]+)", url)
         if m:
             return dict(base, github_repo=m.group(1).removesuffix(".git"))
+    direct = direct_download_url(url)
+    if direct:
+        return dict(base, direct_url=direct, page_url=url)
     if url and p["dl_status"] == "resolved":
         return dict(base, manual_url=url)
     if p["source_url"]:

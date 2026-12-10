@@ -508,10 +508,8 @@ def fetch_and_cache_cheats(serial_or_crc, cache_dir=os.path.join(os.path.dirname
         results.extend(fetch_psxdatacenter_cheats(key))
     except Exception:
         pass
-    try:
-        results.extend(fetch_gamehacking_org_cheats(key))
-    except Exception:
-        pass
+    # GameHacking.org's old search API is gone; gamehacking.py fetches its
+    # codes through the site's .pnach export instead.
 
     try:
         with open(cache_path, 'w', encoding='utf-8') as f:

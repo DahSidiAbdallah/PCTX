@@ -161,6 +161,8 @@ except Exception:
 # Online cheat database integration
 import cheat_online
 from cheat_online import fetch_and_cache_cheats
+import gamehacking
+import pcsx2_gameindex
 import theme
 import icons
 import texture_upscale
@@ -186,7 +188,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 USER_AGENT = "PCTX/1.1"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -1004,11 +1006,11 @@ def resolve_texture_release_asset(entry: dict) -> Optional[Tuple[str, str, str]]
                 return entry.get('name', repo), repo, asset.get('browser_download_url')
         if not asset_pattern:
             # Unverified search candidate with no known filename -- best-effort:
-            # take the first .zip release asset (perform_pack_installs only
-            # handles .zip), not just whatever happens to be listed first.
+            # take the first archive release asset (.zip/.7z/.rar, what
+            # perform_pack_installs can open), not just whatever is listed first.
             for asset in assets:
                 name = asset.get('name', '')
-                if name.lower().endswith('.zip'):
+                if name.lower().endswith(_ARCHIVE_ORG_ASSET_EXTS):
                     return entry.get('name', repo), repo, asset.get('browser_download_url')
     except Exception as e:
         logger.warning(f"[textures] Failed to resolve GitHub release for {repo}: {e}")
@@ -1085,7 +1087,7 @@ def search_github_texture_packs(serial: str, title: str) -> Tuple[List[dict], Op
 # regardless of what's being fetched), and mega.nz's own robots.txt disallows
 # general bot access to exactly the /file and /folder paths a downloader would
 # need, so this app does not attempt to resolve or fetch mega.nz links itself.
-_ARCHIVE_ORG_ASSET_EXTS = ('.zip', '.7z')
+_ARCHIVE_ORG_ASSET_EXTS = ('.zip', '.7z', '.rar')
 
 
 def search_archive_org_texture_packs(serial: str, title: str) -> Tuple[List[dict], Optional[str]]:
@@ -1133,9 +1135,8 @@ def search_archive_org_texture_packs(serial: str, title: str) -> Tuple[List[dict
 
 def resolve_archive_org_asset(identifier: str, asset_pattern: str = '') -> Optional[Tuple[str, str, str]]:
     """Resolve an Internet Archive item to a direct download URL for its
-    packaged texture pack (.zip/.7z -- the two formats perform_pack_installs()
-    can actually extract; a .rar-only item resolves to None rather than
-    handing back a file nothing downstream can open). Same return shape as
+    packaged texture pack (.zip/.7z/.rar, the formats perform_pack_installs()
+    can extract). Same return shape as
     resolve_texture_release_asset(): (display_name, source_label, download_url)."""
     if requests is None or not identifier:
         return None
@@ -6798,6 +6799,29 @@ class GraphicsDialog(QDialog):
         lay.addLayout(row)
 
 
+def compat_html(info: dict, muted: str) -> str:
+    """PCSX2's rating and fixes for a game, for the details panel."""
+    rating = info["compat"]
+    color = (theme.COLOR_SUCCESS if rating >= 5 else theme.COLOR_WARNING if rating >= 3
+             else theme.COLOR_DANGER if rating else muted)
+    out = [f'<div><b style="color:{color}">{html.escape(info["compatLabel"])}</b></div>']
+    rec = [f for f in info["fixes"] if f["kind"] == "Recommended"]
+    auto = [f for f in info["fixes"] if f["kind"] != "Recommended"]
+    for f in rec:
+        why = f' <span style="color:{muted}">({html.escape(f["why"])})</span>' if f["why"] else ""
+        out.append(f'<div>Recommended: {html.escape(f["what"])}{why}</div>')
+    if auto:
+        out.append(f'<div style="color:{muted}">PCSX2 applies {len(auto)} fix{"es" if len(auto) != 1 else ""} '
+                   f'for this game by itself:</div>')
+        for f in auto[:6]:
+            out.append(f'<div>–&nbsp; {html.escape(f["why"] or f["what"])}</div>')
+        if len(auto) > 6:
+            out.append(f'<div style="color:{muted}">and {len(auto) - 6} more</div>')
+    elif not rec:
+        out.append(f'<div style="color:{muted}">Runs without any special fixes.</div>')
+    return "".join(out)
+
+
 class GameDetailsPanel(QFrame):
     """Classic's side panel for the selected game: big cover, play time,
     enhancement status, recent sessions and the actions for it. Cross-fades
@@ -6884,6 +6908,12 @@ class GameDetailsPanel(QFrame):
         self.status.setTextFormat(Qt.RichText)
         self.status.setWordWrap(True)
         lay.addWidget(self._section("Enhancements", self.status))
+        self.compat = QLabel()
+        self.compat.setTextFormat(Qt.RichText)
+        self.compat.setWordWrap(True)
+        self.compat.setToolTip("From PCSX2's own game database. PCSX2 applies these fixes by itself; "
+                               "you don't need to set anything.")
+        lay.addWidget(self._section("PCSX2 compatibility", self.compat))
         self.history = QLabel()
         self.history.setTextFormat(Qt.RichText)
         self.history.setWordWrap(True)
@@ -6951,7 +6981,7 @@ class GameDetailsPanel(QFrame):
         self.empty.setVisible(not has)
         for w in (self.cover, self.title, self.meta, self.tags, self.btn_play, self.btn_enh, self.btn_gfx,
                   self.btn_fav, self.btn_col, self.stat_play, self.stat_last, self.status.parentWidget(),
-                  self.history.parentWidget()):
+                  self.history.parentWidget(), self.compat.parentWidget()):
             w.setVisible(has)
         if not has:
             self._shown = None
@@ -7000,6 +7030,9 @@ class GameDetailsPanel(QFrame):
             + line(d["textures"], "Texture pack installed" if d["textures"] else "No texture pack")
             + line(bool(d["graphicsOverrides"]), "Graphics: " + ", ".join(d["graphicsOverrides"][:2])
                    if d["graphicsOverrides"] else "PCSX2's global graphics"))
+        self.compat.parentWidget().setVisible(d["pcsx2"] is not None)
+        if d["pcsx2"]:
+            self.compat.setText(compat_html(d["pcsx2"], muted))
         if d["sessions"]:
             self.history.setText("".join(
                 f'<div>{time.strftime("%b %d, %Y", time.localtime(s["start"]))}'
@@ -7109,6 +7142,7 @@ class LibraryView(QWidget):
     LIBRARY_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_library.json")
     META_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_meta.json")
     COVER_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_thumbs")
+    gameindex_ready = Signal()     # PCSX2's game database finished loading (from any thread)
 
     (COL_COVER, COL_TITLE, COL_SERIAL, COL_REGION, COL_CRC, COL_PATCHES, COL_CHEATS, COL_TEXTURES,
      COL_PLAYTIME, COL_LAST, COL_FILE) = range(11)
@@ -7156,6 +7190,9 @@ class LibraryView(QWidget):
         self._ui_ready = True
         self.meta = library_meta.LibraryMeta(self.META_STORE)
         self.meta.migrate(self._favorites_from_settings(), self._last_played())
+        # PCSX2's per-game compatibility data, shown on game pages.
+        self.gameindex_ready.connect(self._on_gameindex_ready)
+        pcsx2_gameindex.load_async(self.PATCH_CACHE_DIR, USER_AGENT, self.gameindex_ready.emit)
         self._running: Optional[Tuple[str, float, Any]] = None   # (serial, started, Popen) while PCSX2 runs
         self._play_timer = QTimer(self)
         self._play_timer.setInterval(2000)
@@ -8213,7 +8250,12 @@ class LibraryView(QWidget):
             "graphicsOverrides": [f"{o['label']}: {next(c['label'] for c in o['choices'] if c['value'] == o['value'])}"
                                   for o in graphics if any(c['value'] == o['value'] for c in o['choices'])],
             "added": self.meta.added.get(g.serial, 0.0), "now": now,
+            "pcsx2": pcsx2_gameindex.info(g.serial),
         }
+
+    def _on_gameindex_ready(self):
+        if hasattr(self, "details") and self.details.isVisible():
+            self.details.show_game(self._selected_game())
 
     def _rpc_game_details(self, a: dict) -> dict:
         d = self.game_details(a.get("serial", ""))
@@ -8716,21 +8758,33 @@ class LibraryView(QWidget):
         else:
             log.append("GitHub cheat collection: skipped (no CRC).")
 
+        # GameHacking.org: the biggest PS2 code database, exported as .pnach.
+        # Its codes are made for the serial's original release, so say so.
+        try:
+            text, note = gamehacking.fetch_pnach(game.serial, enhancements.title_variants(game.title or ""),
+                                                 self.PATCH_CACHE_DIR, USER_AGENT)
+            gh = [dict(c, description=(c.get('description') or f"Made for {game.serial}"))
+                  for c in parse_pnach_cheats(text)]
+            n = add(gh, 'GameHacking.org')
+            log.append(f"GameHacking.org: {n} cheat(s)." if n else f"GameHacking.org: nothing new{f' ({note})' if note else ''}.")
+        except Exception as e:
+            log.append(f"GameHacking.org: failed ({e}).")
+
         try:
             results = fetch_and_cache_cheats(game.serial) or []
         except Exception as e:
             results = []
-            log.append(f"GameHacking.org / PSXDataCenter: failed ({e}).")
+            log.append(f"PSXDataCenter: failed ({e}).")
         codes = [{'name': e.get('title') or e.get('source', 'Cheat'), 'description': e.get('source', ''), 'codes': e['codes']}
                  for e in results if e.get('codes')]
-        n = add(codes, 'GameHacking.org')
-        log.append(f"GameHacking.org / PSXDataCenter: {n} more cheat(s)." if n else "GameHacking.org / PSXDataCenter: nothing new.")
+        n = add(codes, 'PSXDataCenter')
+        log.append(f"PSXDataCenter: {n} more cheat(s)." if n else "PSXDataCenter: nothing new.")
 
         already = self._cheats_already_installed(cheats_dir, game.crc) if game.crc else False
         note = "from " + (", ".join(sources) if sources else "no source")
         return out, note, log, already
 
-    TEXTURE_SEARCH_LIMIT = 5     # best unverified hits checked for a real downloadable .zip/.7z
+    TEXTURE_SEARCH_LIMIT = 5     # best unverified hits checked for a real downloadable archive
 
     def _gather_texture_candidates(self, game: GameEntry, textures_dir: str):
         """Texture packs for the game: the curated manifest, then GitHub and the
@@ -8748,7 +8802,7 @@ class LibraryView(QWidget):
 
         # The PS2 texture-pack catalog, keyed by disc serial: the most reliable
         # source after our own list. Automatic downloads are checked for a real
-        # .zip/.7z; anything that can't be fetched becomes a browser link.
+        # archive; anything that can't be fetched becomes a browser link.
         catalog, cat_err = texture_catalog.load(self.PATCH_CACHE_DIR)
         if cat_err:
             log.append(f"Texture-pack catalog: {cat_err}.")
@@ -8805,7 +8859,7 @@ class LibraryView(QWidget):
             for c in ranked:
                 if checked >= self.TEXTURE_SEARCH_LIMIT:
                     break
-                # Only offer what can really be downloaded and unpacked (.zip/.7z).
+                # Only offer what can really be downloaded and unpacked.
                 checked += 1
                 try:
                     c['downloadable'] = bool(resolve_texture_source(c))
@@ -8817,7 +8871,7 @@ class LibraryView(QWidget):
                 c['score'], c['confidence'] = enhancements.score_texture_candidate(c, game.title or "", game.serial, game.crc or "")
                 found.append(c)
             if no_download:
-                log.append(f"Online search: {no_download} match(es) skipped because they have no .zip/.7z to download.")
+                log.append(f"Online search: {no_download} match(es) skipped because they have no archive to download.")
             log.append(f"Online search: {len(gh_all) + len(ia_all)} hit(s) for {', '.join(repr(v) for v in variants) or 'the title'}; "
                        f"{len(found) - len(curated)} look like this game" + (f", {dropped} unrelated hit(s) hidden." if dropped > 0 else "."))
         if textures_dir and texture_upscale.has_dumped_textures(textures_dir, game.serial):
@@ -9241,22 +9295,36 @@ class LibraryView(QWidget):
                 return "Textures: couldn't resolve a download for the selected pack."
             display_name, source_label, download_url = resolved
 
-            ext = '.7z' if download_url.split('?')[0].lower().endswith('.7z') else '.zip'
             tmp_dir = os.path.join(os.path.expanduser('~'), '.pcsx2_manager_tmp')
             os.makedirs(tmp_dir, exist_ok=True)
-            local_archive = os.path.join(tmp_dir, f"{game.serial}_texture_pack{ext}")
+            partial = os.path.join(tmp_dir, f"{game.serial}_texture_pack.part")
             progress(f"Downloading {display_name}…")
-            resp = requests.get(download_url, timeout=60, stream=True)
+            resp = requests.get(download_url, timeout=60, stream=True, headers={'User-Agent': USER_AGENT})
             resp.raise_for_status()
             total = int(resp.headers.get('content-length') or 0)
             got = 0
-            with open(local_archive, 'wb') as f:
+            with open(partial, 'wb') as f:
                 for chunk in resp.iter_content(chunk_size=1024 * 256):
                     if chunk:
                         f.write(chunk)
                         got += len(chunk)
                         if total:
-                            progress(f"Downloading {display_name}… {got * 100 // total}%")
+                            progress(f"Downloading {display_name}… {got * 100 // total}% "
+                                     f"({got // 1048576} of {total // 1048576} MB)")
+            # Hosts like Google Drive don't put the type in the link, so go by
+            # the file's first bytes. A web page here means the host wanted a
+            # browser (a sign-in, a quota page ...): hand it over to one.
+            with open(partial, 'rb') as f:
+                head = f.read(8)
+            ext = textures_install.archive_kind(head)
+            if not ext:
+                os.remove(partial)
+                page = entry.get('page_url') or download_url
+                followups.append(("open_url", page))
+                return (f"Textures: '{display_name}' didn't download as an archive, so it was opened in your "
+                        f"browser instead. Download it there, then install it from the Texture Manager.")
+            local_archive = partial[:-len('.part')] + ext
+            os.replace(partial, local_archive)
             progress("Extracting texture pack…")
 
             # PCSX2 only loads texture replacements from <textures_dir>/<serial>/replacements/

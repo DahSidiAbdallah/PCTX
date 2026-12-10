@@ -9,6 +9,42 @@ try:
 except ImportError:
     py7zr = None
 
+ARCHIVE_EXTS = ('.zip', '.7z', '.rar')
+
+
+def archive_kind(head: bytes) -> str:
+    """'.zip', '.7z' or '.rar' from a file's first bytes, '' if it's none of them."""
+    if head.startswith(b'PK\x03\x04') or head.startswith(b'PK\x05\x06'):
+        return '.zip'
+    if head.startswith(b"7z\xbc\xaf\x27\x1c"):
+        return '.7z'
+    if head.startswith(b'Rar!\x1a\x07'):
+        return '.rar'
+    return ''
+
+
+def _system_tar() -> Optional[str]:
+    """Windows 10+ ships bsdtar (libarchive), which reads .rar and .7z too."""
+    windir = os.environ.get('SystemRoot') or os.environ.get('WINDIR') or r'C:\Windows'
+    cand = os.path.join(windir, 'System32', 'tar.exe')
+    return cand if os.path.isfile(cand) else shutil.which('tar')
+
+
+def extract_with_tar(src: str, dest: str) -> Optional[str]:
+    """Unpack `src` into `dest` with the system's tar. Returns an error
+    message, or None on success. bsdtar refuses absolute paths and '..'
+    entries by default, so nothing lands outside `dest`."""
+    import subprocess
+    tar = _system_tar()
+    if not tar:
+        return "no tool to open this archive was found (Windows' tar.exe is missing)"
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    r = subprocess.run([tar, '-xf', src, '-C', dest], capture_output=True, text=True, creationflags=flags)
+    if r.returncode != 0:
+        return (r.stderr or r.stdout or 'tar failed').strip().splitlines()[-1]
+    return None
+
+
 # Pure helper functions for installing texture packs without GUI dependencies.
 # These are intentionally free of PySide6 imports so tests can import them headlessly.
 
@@ -119,9 +155,7 @@ def perform_pack_installs(
             # unzip/un-7z if needed -- Internet Archive texture packs are
             # frequently shipped as .7z rather than .zip.
             lower = src.lower()
-            if os.path.isfile(src) and (lower.endswith('.zip') or lower.endswith('.7z')):
-                if lower.endswith('.7z') and py7zr is None:
-                    return 0, (display, src, "7z archive support requires the 'py7zr' package (pip install py7zr)")
+            if os.path.isfile(src) and lower.endswith(ARCHIVE_EXTS):
                 temp_dir = os.path.join(os.path.expanduser('~'), '.pcsx2_manager_tmp', f"unzip_{idx}")
                 if os.path.exists(temp_dir):
                     try:
@@ -132,9 +166,19 @@ def perform_pack_installs(
                 if lower.endswith('.zip'):
                     with zipfile.ZipFile(src, 'r') as z:
                         z.extractall(temp_dir)
+                elif lower.endswith('.7z') and py7zr is not None:
+                    try:
+                        with py7zr.SevenZipFile(src, 'r') as z:
+                            z.extractall(temp_dir)
+                    except Exception:
+                        # py7zr can't do every 7z filter (BCJ2, ...); tar can.
+                        err = extract_with_tar(src, temp_dir)
+                        if err:
+                            return 0, (display, src, f"couldn't open the .7z archive: {err}")
                 else:
-                    with py7zr.SevenZipFile(src, 'r') as z:
-                        z.extractall(temp_dir)
+                    err = extract_with_tar(src, temp_dir)
+                    if err:
+                        return 0, (display, src, f"couldn't open the archive: {err}")
                 src_folder = temp_dir
             else:
                 src_folder = src
