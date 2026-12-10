@@ -80,17 +80,28 @@ def set_classic_variant(choice: str) -> str:
     PLACEHOLDER.update(PLACEHOLDER_LIGHT if classic_variant == THEME_LIGHT else PLACEHOLDER_DARK)
     return classic_variant
 
-# --- Big Picture palette (dark slate + one bright accent, like Steam's) ---
-BIG_PICTURE = {
-    "bg": "#0e1319",
-    "surface": "#18212b",
-    "surface_alt": "#212d3a",
-    "border": "#2c3b4d",
-    "text": "#e6edf5",
-    "muted": "#8d9db0",
-    "accent": "#1a9fff",
-    "accent_text": "#ffffff",
+# --- Big Picture palettes (slate + one bright accent, like Steam's) ---
+BIG_PICTURE_DARK = {
+    "bg": "#0e1319", "surface": "#18212b", "surface_alt": "#212d3a", "border": "#2c3b4d",
+    "text": "#e6edf5", "muted": "#8d9db0", "accent": "#1a9fff", "accent_text": "#ffffff",
+    "accent_pressed": "#1486dd", "page_bg": "#0a0e13",
 }
+BIG_PICTURE_LIGHT = {
+    "bg": "#eef1f5", "surface": "#ffffff", "surface_alt": "#e4e9f0", "border": "#c5cdd8",
+    "text": "#0f172a", "muted": "#5b6675", "accent": "#0a7fe0", "accent_text": "#ffffff",
+    "accent_pressed": "#086cc0", "page_bg": "#eef1f5",
+}
+# The active Big Picture palette, updated in place like CLASSIC.
+BIG_PICTURE = dict(BIG_PICTURE_DARK)
+big_picture_variant = "dark"
+
+
+def set_big_picture_variant(choice: str) -> str:
+    global big_picture_variant
+    big_picture_variant = resolve_variant(choice)
+    BIG_PICTURE.clear()
+    BIG_PICTURE.update(BIG_PICTURE_LIGHT if big_picture_variant == THEME_LIGHT else BIG_PICTURE_DARK)
+    return big_picture_variant
 
 COLOR_ACCENT = CLASSIC["highlight"]
 
@@ -212,7 +223,7 @@ def big_picture_qss() -> str:
         padding: 10px 22px; min-height: 22px; font-weight: 600;
     }}
     QPushButton:hover, QPushButton:focus {{ background-color: {b['accent']}; border-color: {b['accent']}; color: {b['accent_text']}; }}
-    QPushButton:pressed {{ background-color: #1486dd; }}
+    QPushButton:pressed {{ background-color: {b['accent_pressed']}; }}
     QPushButton:disabled {{ background-color: {b['surface']}; color: {b['muted']}; border-color: {b['border']}; }}
     QPushButton#{OBJ_SUCCESS_BUTTON} {{ background-color: #2f8f3a; border-color: #2f8f3a; color: white; }}
     QPushButton#{OBJ_SUCCESS_BUTTON}:hover, QPushButton#{OBJ_SUCCESS_BUTTON}:focus {{ background-color: #3fb950; border-color: #3fb950; }}
@@ -292,7 +303,7 @@ def apply_theme(app, mode: str, variant: Optional[str] = None) -> None:
     Classic palette; leave it out to keep the current one."""
     if variant is not None:
         set_classic_variant(variant)
-    key = f"{mode}:{classic_variant}"
+    key = f"{mode}:{big_picture_variant if mode == MODE_BIG_PICTURE else classic_variant}"
     if app.property("pctx_theme") == key:
         return
     app.setProperty("pctx_theme", key)

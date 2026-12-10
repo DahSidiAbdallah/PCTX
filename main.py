@@ -186,7 +186,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 USER_AGENT = "PCTX/1.1"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -5760,7 +5760,7 @@ class SettingsTab(QWidget):
         self.details_box.setChecked(on if isinstance(on, bool) else str(on).lower() in ("1", "true"))
         self.details_box.toggled.connect(lambda on: self.parent.library_view.act_details.setChecked(on))
         lf.addRow("", self.details_box)
-        note = QLabel("Big Picture always uses its own dark, TV-friendly look.")
+        note = QLabel("Big Picture has its own theme setting, under Settings > Interface in Big Picture.")
         note.setObjectName(theme.OBJ_MUTED_LABEL)
         lf.addRow("", note)
         layout.addWidget(look)
@@ -8116,7 +8116,7 @@ class LibraryView(QWidget):
     # Big Picture's own preferences. Kept in the app settings (not the page's
     # localStorage, which QtWebEngine's default profile forgets on exit).
     BP_PREFS = {"sounds": True, "volume": 0.5, "motion": "full", "mode": "shelf",
-                "zoom": 1.0, "filter": "all", "clock": True, "sort": "title"}
+                "zoom": 1.0, "filter": "all", "clock": True, "sort": "title", "theme": "dark"}
 
     def _rpc_prefs(self) -> dict:
         s = app_settings()
@@ -8133,6 +8133,7 @@ class LibraryView(QWidget):
             except (TypeError, ValueError):
                 v = default
             out[key] = v
+        out["resolved_theme"] = theme.resolve_variant(out["theme"])
         return out
 
     def _rpc_set_pref(self, a: dict) -> dict:
@@ -8140,6 +8141,12 @@ class LibraryView(QWidget):
         if key not in self.BP_PREFS:
             return {"error": f"unknown preference {key!r}"}
         app_settings().setValue(f"bp/{key}", a.get("value"))
+        if key == "theme":
+            # Dialogs opened from Big Picture are native, so restyle them too.
+            theme.set_big_picture_variant(str(a.get("value")))
+            app = QApplication.instance()
+            if app is not None and self.ui_mode == theme.MODE_BIG_PICTURE:
+                theme.apply_theme(app, theme.MODE_BIG_PICTURE)
         return self._rpc_prefs()
 
     def _favorites(self) -> set:
@@ -9848,6 +9855,7 @@ def main():
     app.setWindowIcon(QIcon(APP_ICON_ICO_PATH))
     migrate_legacy_settings(QSettings(*_LEGACY_SETTINGS), app_settings())
     variant = theme.set_classic_variant(app_settings().value('ui/theme', theme.THEME_DARK, str))
+    theme.set_big_picture_variant(app_settings().value('bp/theme', theme.THEME_DARK, str))
     icons.set_theme(variant)
     theme.apply_theme(app, app_settings().value('ui/mode', theme.MODE_CLASSIC, str))
     w = MainWindow()

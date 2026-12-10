@@ -226,7 +226,8 @@ class BigPictureView(QWidget):
         st = web.settings()
         st.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
         st.setAttribute(QWebEngineSettings.ShowScrollBars, False)
-        web.page().setBackgroundColor(QColor("#0a0e13"))
+        import theme
+        web.page().setBackgroundColor(QColor(theme.BIG_PICTURE["page_bg"]))
         self.channel = QWebChannel(web.page())
         self.channel.registerObject("bridge", self.bridge)
         web.page().setWebChannel(self.channel)
@@ -237,7 +238,10 @@ class BigPictureView(QWidget):
         self._pending_js = [f"window.setGames({json.dumps([i.to_json_dict() for i in self._items])});"]
         if self._current_serial:
             self._pending_js.append(f"window.selectGameSerial({json.dumps(self._current_serial)});")
-        web.setUrl(QUrl.fromLocalFile(os.path.join(_WEB_DIR, "bigpicture.html")))
+        url = QUrl.fromLocalFile(os.path.join(_WEB_DIR, "bigpicture.html"))
+        if theme.big_picture_variant == theme.THEME_LIGHT:
+            url.setQuery("theme=light")      # so the splash is already light
+        web.setUrl(url)
         self._make_missing_backdrops()
         if self.hasFocus():
             web.setFocus()
