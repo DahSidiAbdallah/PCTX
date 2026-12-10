@@ -47,7 +47,10 @@ class BigPictureItem:
     patches_installed: bool = False
     launchable: bool = False
     favorite: bool = False
-    last_played: float = 0.0          # epoch seconds, 0 = never launched from PCTX
+    last_played: float = 0.0          # epoch seconds, 0 = never played
+    playtime: float = 0.0             # total seconds played (PCSX2's own count where it has one)
+    collections: tuple = ()
+    added: float = 0.0                # when it joined the library, 0 = unknown
 
     def to_json_dict(self) -> dict:
         return {
@@ -63,6 +66,9 @@ class BigPictureItem:
             "launchable": self.launchable,
             "favorite": self.favorite,
             "played": self.last_played,
+            "playtime": self.playtime,
+            "collections": list(self.collections),
+            "added": self.added,
         }
 
 

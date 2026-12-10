@@ -11,7 +11,7 @@
     --text: #eef3f8; --text-2: #b8c4d1; --muted: #8796a8;
     --accent: #1a9fff; --accent-2: #66c0ff; --ok: #3fbf5f; --warn: #e0a526; --danger: #f0524a; --fav: #ffc83d;
     --ease: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1);
-    --fast: 140ms; --med: 240ms; --slow: 420ms;
+    --fast: 110ms; --med: 190ms; --slow: 380ms;
     --tile-w: 200px;
     --radius: .55rem;
   }
@@ -73,7 +73,7 @@
 
   /* ---- library ---- */
   #chips { display: flex; gap: .55rem; padding: .4rem 2.6rem 0; }
-  .chip { padding: .42rem 1rem; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--text-2);
+  .chip { white-space: nowrap; padding: .42rem 1rem; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--text-2);
     font-weight: 600; font-size: .9rem; cursor: pointer; transition: background var(--fast), color var(--fast), border-color var(--fast), box-shadow var(--fast); }
   .chip:hover { background: rgba(255,255,255,.1); color: var(--text); }
   .chip.active { background: var(--text); color: #0b1017; border-color: var(--text); }
@@ -81,7 +81,7 @@
   .chip .n { opacity: .6; margin-left: .35rem; font-variant-numeric: tabular-nums; }
 
   #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-  #track { position: absolute; left: 0; top: 0; will-change: transform; transition: transform 300ms var(--ease); }
+  #track { position: absolute; left: 0; top: 0; will-change: transform; transition: transform 240ms var(--ease); }
   body.shelf #track { display: flex; align-items: center; gap: 1.6rem; height: 100%; padding: 0 3.4rem; }
   body.grid #track { display: grid; grid-template-columns: repeat(auto-fill, var(--tile-w)); grid-auto-rows: calc(var(--tile-w) * 4 / 3);
     gap: 2rem 1.6rem; justify-content: center; width: 100%; padding: 1.8rem 2.6rem 3rem; }
@@ -257,6 +257,69 @@
   .toast svg { margin-top: .12rem; } .toast.ok svg { color: var(--ok); } .toast.err svg { color: var(--danger); } .toast.info svg { color: var(--accent-2); }
   @keyframes toastIn { from { opacity: 0; transform: translate3d(0, -.8rem, 0) scale(.98); } to { opacity: 1; transform: none; } }
   @keyframes toastOut { to { opacity: 0; transform: translate3d(0, -.6rem, 0); } }
+
+  /* ---- chip tools (search / sort) ---- */
+  .chip.tool { display: inline-flex; align-items: center; gap: .45rem; }
+  .chip.tool svg { width: 1rem; height: 1rem; }
+  .chip.query { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .chip-sep { width: 1px; align-self: stretch; margin: .35rem .2rem; background: var(--line-2); }
+  #chips { flex-wrap: nowrap; overflow: hidden; }
+
+  /* ---- game details page ---- */
+  #details { flex-direction: row; gap: 3.2rem; padding: 1.2rem 4rem 1.4rem; align-items: center; overflow: hidden; }
+  #details .dcover { position: relative; width: 23rem; flex: none; aspect-ratio: 3 / 4; border-radius: .9rem; overflow: hidden; background: var(--surface);
+    box-shadow: 0 2.4rem 4.4rem rgba(0,0,0,.6), 0 0 0 1px var(--line-2); opacity: 0; transform: translate3d(-1.6rem, 0, 0) scale(.98);
+    transition: transform 340ms var(--ease), opacity 340ms var(--ease); }
+  #details .dcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #details .dcover .ph { display: flex; align-items: flex-start; padding: 1.2rem; font-weight: 700; font-size: 1.4rem; }
+  #details .dbody { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1.2rem; opacity: 0; transform: translate3d(1.6rem, 0, 0);
+    transition: transform 340ms var(--ease) 50ms, opacity 340ms var(--ease) 50ms; }
+  #details.on .dcover, #details.on .dbody { opacity: 1; transform: none; }
+  .dtitle { font-size: 3rem; font-weight: 800; line-height: 1.06; margin: 0 0 .35rem; letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
+  .dmeta { color: var(--text-2); }
+  .dstats { display: flex; gap: 2.6rem; }
+  .dstat span { display: block; color: var(--muted); font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; margin-bottom: .2rem; }
+  .dstat b { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-aspect-ratio: 4/3) { #details .dcover { width: 15rem; } #details { gap: 2rem; padding: 1rem 2rem; } }
+  #dactions { display: flex; gap: .75rem; flex-wrap: wrap; }
+  .dpanels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+  .dpanel { background: rgba(22,29,38,.74); border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.2rem; min-height: 9.5rem; }
+  .dpanel h3 { margin: 0 0 .55rem; font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .dline { display: flex; gap: .6rem; align-items: center; padding: .28rem 0; color: var(--muted); font-size: .95rem; }
+  .dline svg { width: 1rem; height: 1rem; flex: none; }
+  .dline.on { color: var(--text-2); } .dline.on svg { color: var(--ok); }
+  .dline .grow { flex: 1; }
+  .tags { display: flex; gap: .45rem; flex-wrap: wrap; }
+  .tag { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; font-weight: 600; padding: .22rem .7rem; border-radius: 99px;
+    background: rgba(26,159,255,.15); color: #c3e5ff; border: 1px solid rgba(26,159,255,.35); }
+  .tag.star { background: rgba(255,200,61,.14); color: #ffe39a; border-color: rgba(255,200,61,.45); }
+  .tag svg { width: .9rem; height: .9rem; }
+
+  /* ---- on-screen keyboard ---- */
+  #osk { position: fixed; left: 0; right: 0; bottom: 3.4rem; z-index: 11; display: flex; justify-content: center; padding: 3rem 1.2rem 1.2rem;
+    background: linear-gradient(180deg, rgba(6,9,12,0), rgba(6,9,12,.85) 3rem); opacity: 0; transform: translate3d(0, 2rem, 0); pointer-events: none;
+    transition: transform var(--med) var(--ease), opacity var(--med) var(--ease); }
+  #osk.on { opacity: 1; transform: none; pointer-events: auto; }
+  .osk-card { width: min(58rem, 96vw); background: linear-gradient(180deg, #18202a, #121820); border: 1px solid var(--line-2); border-radius: 1rem;
+    padding: 1.1rem 1.3rem .9rem; box-shadow: 0 1.6rem 4rem rgba(0,0,0,.6); }
+  .osk-title { color: var(--text-2); font-weight: 600; margin-bottom: .5rem; }
+  .osk-field { display: flex; align-items: center; gap: .1rem; min-height: 3.4rem; font-size: 1.5rem; font-weight: 600; padding: .6rem 1rem; margin-bottom: .7rem;
+    border-radius: .55rem; background: rgba(0,0,0,.5); border: 1px solid var(--line-2); }
+  .osk-field .ph { color: var(--muted); font-weight: 500; margin-left: .4rem; }
+  .osk-field .caret { display: inline-block; width: 2px; height: 1.6rem; background: var(--accent-2); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .osk-row { display: flex; gap: .45rem; justify-content: center; margin: .45rem 0; }
+  .osk-key { min-width: 3.7rem; height: 3.4rem; display: flex; align-items: center; justify-content: center; border-radius: .5rem; cursor: pointer;
+    background: rgba(38,50,65,.94); border: 1px solid var(--line-2); font-weight: 700; font-size: 1.15rem;
+    transition: background var(--fast) var(--ease), transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+  .osk-key:hover { background: rgba(52,68,88,.96); }
+  .osk-key.wide { min-width: 9.5rem; font-size: .95rem; }
+  .osk-key.primary { background: linear-gradient(180deg, #47c95f, #2f9e46); border-color: #3cb653; }
+  .osk-key.focus { box-shadow: 0 0 0 2px #fff, 0 .5rem 1.2rem rgba(0,0,0,.4); transform: translate3d(0, -2px, 0); }
+  .osk-key.press { transform: scale(.94) !important; }
+
+  /* ---- tiles: smoother loading ---- */
+  body.grid .tile { content-visibility: auto; contain-intrinsic-size: var(--tile-w) calc(var(--tile-w) * 4 / 3); }
 </style>
 </head>
 <body class="shelf">
@@ -287,6 +350,7 @@
     </div>
     <div id="hero"><div id="heroText"><h1 id="title"></h1><div id="meta"></div><div id="badges"></div></div><div id="actions"></div></div>
   </section>
+  <section class="view" id="details" aria-label="Game details"></section>
   <section class="view" id="settings" aria-label="Settings">
     <aside id="cats"></aside>
     <div id="pane"><div class="list" id="paneList"></div></div>
@@ -296,6 +360,7 @@
 <footer id="prompt" aria-hidden="true"></footer>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="modal" role="dialog" aria-modal="true"><div class="card" id="card"><div class="list" id="modalList"></div></div></div>
+<div id="osk" role="dialog" aria-label="On-screen keyboard"></div>
 <div class="overlay" id="launch"></div>
 <div class="overlay on" id="splash">
   <svg viewBox="0 0 512 512" aria-hidden="true"><rect x="36" y="36" width="440" height="440" rx="100" fill="#121f33" stroke="#3b82f6" stroke-width="14"/>
@@ -348,6 +413,8 @@ const ICON = {
   chip: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   up: '<path d="M15 18l-6-6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  sort: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   wand: '<path d="M4 20L15 9"/><path d="M14.5 4.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8zM19 10l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5zM9 3l.5 1 1 .5-1 .5L9 6l-.5-1-1-.5 1-.5z"/>',
 };
 const svg = (name, cls) => `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ''}</svg>`;
@@ -373,7 +440,7 @@ function rpc(method, arg, onProgress) {
 const send = (action, serial) => { if (window.bridge && window.bridge.requestAction) window.bridge.requestAction(action, serial || ''); };
 
 // ======================================================================= prefs
-const prefs = { sounds: true, volume: 0.5, motion: 'full', mode: 'shelf', zoom: 1, filter: 'all', clock: true };
+const prefs = { sounds: true, volume: 0.5, motion: 'full', mode: 'shelf', zoom: 1, filter: 'all', clock: true, sort: 'title' };
 function applyPrefs() {
   sfx.enabled = !!prefs.sounds; sfx.volume = clamp(Number(prefs.volume) || 0, 0, 1);
   document.body.classList.toggle('calm', prefs.motion === 'reduced');
@@ -409,19 +476,21 @@ const NAV = [
   { id: 'settings', label: 'Settings', icon: 'settings' },
   { id: 'exit', label: '', icon: 'power', title: 'Exit Big Picture' },
 ];
-const FILTERS = [
+const BUILTIN_FILTERS = [
   { id: 'all', label: 'All Games' },
   { id: 'favorites', label: 'Favorites' },
   { id: 'recent', label: 'Recently Played' },
   { id: 'installed', label: 'Enhanced' },
 ];
+const filterList = () => BUILTIN_FILTERS.concat(collections.map((n) => ({ id: 'c:' + n, label: n, coll: n })));
+let chipIdx = 0;   // focus within the chip row: 0 = Search, then the filters, then Sort
 const ACTION_TILES = [
   { act: 'scan', icon: 'folder', label: 'Scan Folder', desc: 'Add every PS2 disc image found in a folder.' },
   { act: 'add', icon: 'plus', label: 'Add Game', desc: 'Add a single game by its disc serial.' },
 ];
 const isGame = (it) => it && !it.act;
 const cur = () => items[idx];
-const filterIdx = () => Math.max(0, FILTERS.findIndex((f) => f.id === prefs.filter));
+const filterIdx = () => Math.max(0, filterList().findIndex((f) => f.id === prefs.filter));
 
 // ======================================================================= header / nav
 function renderNav() {
@@ -431,10 +500,11 @@ function renderNav() {
   updateNav();
 }
 function updateNav() {
+  const shown = screen === 'details' ? 'library' : screen;
   document.querySelectorAll('.tab').forEach((t, i) => {
-    t.classList.toggle('active', NAV[i].id === screen);
+    t.classList.toggle('active', NAV[i].id === shown);
     t.classList.toggle('focus', !modalList && zone === 'nav' && i === navIdx);
-    t.setAttribute('aria-selected', NAV[i].id === screen);
+    t.setAttribute('aria-selected', NAV[i].id === shown);
   });
   const active = document.querySelector('.tab.active');
   if (active) { const ink = $('ink'); ink.style.width = active.offsetWidth - 24 + 'px'; ink.style.transform = `translateX(${active.offsetLeft + 12}px)`; }
@@ -442,17 +512,33 @@ function updateNav() {
 function renderChips() {
   const counts = { all: games.length, favorites: games.filter((g) => g.favorite).length, recent: games.filter((g) => g.played).length,
     installed: games.filter((g) => g.cheats || g.textures || g.patches).length };
-  $('chips').innerHTML = FILTERS.map((f, i) => `<div class="chip${f.id === prefs.filter ? ' active' : ''}${!modalList && zone === 'chips' && f.id === prefs.filter ? ' focus' : ''}" data-f="${i}" role="tab">${f.label}<span class="n">${counts[f.id]}</span></div>`).join('');
+  const fl = filterList(), foc = (k) => (!modalList && !osk && screen === 'library' && zone === 'chips' && chipIdx === k ? ' focus' : '');
+  const sort = SORTS.find((x) => x.id === prefs.sort) || SORTS[0];
+  $('chips').innerHTML =
+    `<div class="chip tool${query ? ' query' : ''}${foc(0)}" data-k="0">${svg('search')}${query ? esc('\u201c' + query + '\u201d') : 'Search'}</div><span class="chip-sep"></span>` +
+    fl.map((f, i) => `<div class="chip${f.id === prefs.filter ? ' active' : ''}${foc(i + 1)}" data-k="${i + 1}" role="tab">${esc(f.label)}<span class="n">${f.coll ? games.filter((g) => (g.collections || []).includes(f.coll)).length : counts[f.id]}</span></div>`).join('') +
+    `<span class="chip-sep"></span><div class="chip tool${foc(fl.length + 1)}" data-k="${fl.length + 1}">${svg('sort')}${esc(sort.label)}</div>`;
   $('chips').classList.toggle('hidden', !games.length);
 }
 
 // ======================================================================= library: data → tiles
+function sortList(list) {
+  const by = (k) => [...list].sort((a, b) => (b[k] || 0) - (a[k] || 0));
+  if (prefs.sort === 'recent') return by('played');
+  if (prefs.sort === 'playtime') return by('playtime');
+  if (prefs.sort === 'added') return by('added');
+  return list;   // Python sends them in title order
+}
 function filtered() {
+  const f = prefs.filter;
   let list = games;
-  if (prefs.filter === 'favorites') list = games.filter((g) => g.favorite);
-  else if (prefs.filter === 'recent') list = games.filter((g) => g.played).sort((a, b) => b.played - a.played);
-  else if (prefs.filter === 'installed') list = games.filter((g) => g.cheats || g.textures || g.patches);
-  return prefs.filter === 'all' ? list.concat(ACTION_TILES) : list;
+  if (f === 'favorites') list = games.filter((g) => g.favorite);
+  else if (f === 'recent') list = games.filter((g) => g.played).sort((a, b) => b.played - a.played);
+  else if (f === 'installed') list = games.filter((g) => g.cheats || g.textures || g.patches);
+  else if (f.startsWith('c:')) list = games.filter((g) => (g.collections || []).includes(f.slice(2)));
+  if (f !== 'recent') list = sortList(list);
+  if (query) { const q = query.toLowerCase(); list = list.filter((g) => g.title.toLowerCase().includes(q) || g.serial.toLowerCase().includes(q)); }
+  return f === 'all' && !query ? list.concat(ACTION_TILES) : list;
 }
 function tileHTML(it, i) {
   if (it.act) return `<div class="tile act" data-i="${i}" role="button" aria-label="${esc(it.label)}">${svg(it.icon)}<div class="lbl">${esc(it.label)}</div><div class="shine"></div></div>`;
@@ -475,7 +561,9 @@ function renderTiles(keepSerial) {
   $('hero').classList.toggle('hidden', empty);
   const none = !empty && !items.length;
   $('emptyFilter').classList.toggle('hidden', !none);
-  if (none) $('emptyFilter').innerHTML = prefs.filter === 'favorites'
+  if (none) $('emptyFilter').innerHTML = query ? `<b>No games match \u201c${esc(query)}\u201d</b><span>Choose Search to change it, or clear it with Back.</span>`
+    : prefs.filter.startsWith('c:') ? '<b>This collection is empty</b><span>Add games to it from their page (Collections).</span>'
+    : prefs.filter === 'favorites'
     ? '<b>No favorites yet</b><span>Choose Favorite on a game to pin it here.</span>'
     : prefs.filter === 'recent' ? '<b>Nothing played yet</b><span>Games you start from PCTX show up here.</span>'
     : '<b>No enhanced games yet</b><span>Games with patches, cheats or a texture pack show up here.</span>';
@@ -561,9 +649,9 @@ function actionsFor(it) {
   if (!isGame(it)) return [];
   const a = [];
   if (it.launchable) a.push({ id: 'launch', label: 'Play', icon: 'play', primary: true });
-  a.push({ id: 'install', label: 'Enhancements', icon: 'wand', primary: !it.launchable });
-  a.push({ id: 'favorite', label: it.favorite ? 'Unfavorite' : 'Favorite', icon: 'star' });
-  a.push({ id: 'remove', label: '', icon: 'trash', iconOnly: true, title: 'Remove from library' });
+  a.push({ id: 'details', label: 'Details', icon: 'info', primary: !it.launchable });
+  a.push({ id: 'install', label: 'Enhancements', icon: 'wand' });
+  a.push({ id: 'favorite', label: it.favorite ? '' : '', icon: 'star', iconOnly: true, title: it.favorite ? 'Unfavorite' : 'Favorite' });
   return a;
 }
 let actionsKey = '';
@@ -611,6 +699,7 @@ function refreshFocus() {
   actionsKey = ''; renderActions();
   if (!games.length) renderWelcome();
   if (screen === 'settings') { renderCats(); paneList.render(); }
+  if (screen === 'details') renderDetails();
   renderPrompt();
 }
 function cols() {
@@ -621,8 +710,10 @@ function cols() {
   return Math.max(1, n);
 }
 function setFilter(i, quiet) {
-  const f = FILTERS[(i + FILTERS.length) % FILTERS.length];
-  if (f.id === prefs.filter) return;
+  const fl = filterList();
+  const f = fl[(i + fl.length) % fl.length];
+  chipIdx = 1 + fl.indexOf(f);
+  if (f.id === prefs.filter) { renderChips(); return; }
   const keep = isGame(cur()) ? cur().serial : null;
   prefs.filter = f.id; rpc('prefs.set', { key: 'filter', value: f.id });
   if (!quiet) sfx.play('tab');
@@ -630,26 +721,33 @@ function setFilter(i, quiet) {
   renderTiles(keep);
   notifySelection();
 }
+function chipStep(d) {
+  const n = filterList().length, k = chipIdx + d;
+  if (k < 0 || k > n + 1) return sfx.play('bump');
+  chipIdx = k;
+  if (k >= 1 && k <= n) return setFilter(k - 1);     // moving onto a filter selects it, like a tab bar
+  sfx.play('move'); renderChips(); renderPrompt();
+}
 const welcomeIds = () => ($('welcomeBtns').dataset.ids || '').split(',');
 
 const lib = {
   left() {
     if (zone === 'nav') return navStep(-1);
-    if (zone === 'chips') return setFilter(filterIdx() - 1);
+    if (zone === 'chips') return chipStep(-1);
     if (zone === 'actions') { if (actIdx > 0) { actIdx--; sfx.play('move'); refreshFocus(); } else sfx.play('bump'); return; }
     if (zone === 'welcome') { if (actIdx > 0) { actIdx--; sfx.play('move'); renderWelcome(); renderPrompt(); } else sfx.play('bump'); return; }
     setIdx(idx - 1);
   },
   right() {
     if (zone === 'nav') return navStep(1);
-    if (zone === 'chips') return setFilter(filterIdx() + 1);
+    if (zone === 'chips') return chipStep(1);
     if (zone === 'actions') { if (actIdx < actionsFor(cur()).length - 1) { actIdx++; sfx.play('move'); refreshFocus(); } else sfx.play('bump'); return; }
     if (zone === 'welcome') { if (actIdx < welcomeIds().length - 1) { actIdx++; sfx.play('move'); renderWelcome(); renderPrompt(); } else sfx.play('bump'); return; }
     setIdx(idx + 1);
   },
   up() {
     if (zone === 'actions') return setZone('shelf');
-    if (zone === 'shelf') { if (mode === 'grid' && idx - cols() >= 0) return setIdx(idx - cols()); return setZone(games.length ? 'chips' : 'nav'); }
+    if (zone === 'shelf') { if (mode === 'grid' && idx - cols() >= 0) return setIdx(idx - cols()); chipIdx = 1 + filterIdx(); return setZone(games.length ? 'chips' : 'nav'); }
     if (zone === 'chips' || zone === 'welcome') { navIdx = 0; return setZone('nav'); }
     sfx.play('bump');
   },
@@ -662,16 +760,21 @@ const lib = {
   confirm() {
     const it = cur();
     if (zone === 'nav') return navConfirm();
-    if (zone === 'chips') return items.length ? setZone('shelf') : null;
+    if (zone === 'chips') {
+      const n = filterList().length;
+      if (chipIdx === 0) { sfx.play('select'); return openSearch(); }
+      if (chipIdx === n + 1) return cycleSort();
+      return items.length ? setZone('shelf') : sfx.play('bump');
+    }
     if (zone === 'welcome') { const id = welcomeIds()[actIdx]; sfx.play('select'); return id === 'scan' ? openScan() : id === 'add' ? openAdd() : showScreen('settings'); }
     if (zone === 'actions') { const a = actionsFor(it)[actIdx]; if (a) { press($('actions').children[actIdx]); runAction(a.id, it); } return; }
     if (!it) return;
     press(focusedEl);
     if (it.act) { sfx.play('select'); return it.act === 'scan' ? openScan() : openAdd(); }
-    if (it.launchable) { zone = 'actions'; actIdx = 0; sfx.play('select'); return refreshFocus(); }
-    runAction('install', it);
+    openDetails(it);
   },
   back() {
+    if (query && (zone === 'shelf' || zone === 'chips')) return clearSearch();
     if (zone !== 'shelf' && zone !== 'welcome' && games.length && items.length) return setZone('shelf');
     sfx.play('open'); confirmExit();
   },
@@ -679,6 +782,7 @@ const lib = {
 function press(el) { if (!el) return; el.classList.add('press'); setTimeout(() => el.classList.remove('press'), 120); }
 function runAction(id, it) {
   if (id === 'launch') return launch(it);
+  if (id === 'details') return openDetails(it);
   if (id === 'install') { sfx.play('select'); return openEnhancements(it); }
   if (id === 'favorite') return toggleFavorite(it);
   if (id === 'remove') { sfx.play('select'); return openConfirmRemove(it); }
@@ -691,7 +795,7 @@ async function toggleFavorite(it) {
   it.favorite = r.favorite;
   const el = $('track').children[items.indexOf(it)];
   if (el) { el.outerHTML = tileHTML(it, items.indexOf(it)); focusedEl = null; }
-  heroFor = null; renderChips(); focusTile(false);
+  heroFor = null; renderChips(); if (screen !== 'details') focusTile(false);
   toast(it.favorite ? `Added ${it.title} to Favorites` : `Removed ${it.title} from Favorites`, 'ok', 1600);
 }
 function launch(it) {
@@ -729,6 +833,7 @@ function navConfirm() {
   showScreen(id);
 }
 function showScreen(id) {
+  if (screen === 'details') { closeDetails(true); if (id === 'library') return; }
   if (id === screen) { zone = id === 'library' ? (games.length ? (items.length ? 'shelf' : 'chips') : 'welcome') : 'cats'; sfx.play('select'); return refreshFocus(); }
   sfx.play('tab');
   screen = id;
@@ -885,6 +990,7 @@ function categoryRows(id) {
   if (id === 'library') return [
     { t: 'button', key: 'scan', label: 'Scan a folder for games', icon: 'folder', desc: 'Finds .iso, .bin, .chd and .cso images', value: '', act: openScan },
     { t: 'button', key: 'add', label: 'Add a game by serial', icon: 'plus', value: '', act: openAdd },
+    { t: 'button', key: 'collections', label: 'Manage collections', icon: 'library', value: collections.length ? `${collections.length}` : '', act: manageCollections },
     { t: 'button', key: 'patchall', label: 'Recommended patches for every game', icon: 'wand', desc: 'Installs PCSX2’s patches and switches on widescreen, no-interlacing and bug fixes for each exact disc', value: '',
       act: async () => { const r = await rpc('library.patch_all'); if (r.error) { sfx.play('error'); toast(r.error, 'err', 4000); } else toast('Working through your library… this runs in the background.', 'info', 3000); } },
     { t: 'info', label: games.length ? `${games.length} game${games.length === 1 ? '' : 's'} in your library.` : 'Your library is empty.' },
@@ -1075,6 +1181,8 @@ async function openEnhancements(it) {
       rows.push({ t: 'toggle', key: 'rm-t', label: 'Remove the installed pack', on: st.remove.has('textures'), set: (on) => { on ? st.remove.add('textures') : st.remove.delete('textures'); } });
     }
 
+    rows.push({ t: 'head', label: 'Graphics' });
+    rows.push({ t: 'button', key: 'gfx', label: 'Graphics settings for this game', icon: 'chip', desc: 'Resolution, aspect ratio, filtering and more. Saved straight away.', value: '', act: () => openGraphics(it) });
     rows.push({ t: 'head', label: '' });
     rows.push({ t: 'button', key: 'go', label: 'Apply changes', cls: 'primary', act: () => runApply(list, st) });
     rows.push({ t: 'button', key: 'log', label: 'What was searched', cls: 'center', act: () =>
@@ -1115,9 +1223,245 @@ async function runApply(list, st) {
   list.set(out, { title: failed ? 'Finished with problems' : 'All set', animate: true });
 }
 
+// ======================================================================= search (on-screen keyboard)
+// A console-style keyboard: works with a controller, the mouse, or by just
+// typing on a real keyboard while it's open.
+const OSK_ROWS = ['1234567890', 'QWERTYUIOP', "ASDFGHJKL'", 'ZXCVBNM-:&'];
+let osk = null;
+function oskKeys() {
+  const rows = OSK_ROWS.map((r) => [...r].map((ch) => ({ ch, label: ch })));
+  rows.push([{ id: 'space', label: 'Space', wide: true }, { id: 'del', label: '⌫ Delete', wide: true },
+    { id: 'clear', label: 'Clear', wide: true }, { id: 'done', label: 'Done', wide: true, primary: true }]);
+  return rows;
+}
+function openOsk(opts) {
+  osk = Object.assign({ text: opts.value || '', r: 1, c: 0 }, opts);
+  renderOsk(); $('osk').classList.add('on'); sfx.play('open'); renderPrompt();
+}
+function closeOsk(how) {
+  const o = osk; if (!o) return;
+  osk = null; $('osk').classList.remove('on');
+  if (how === 'done') { sfx.play('select'); if (o.onDone) o.onDone(o.text); }
+  else { sfx.play('close'); if (o.onCancel) o.onCancel(); }
+  renderPrompt();
+}
+function renderOsk() {
+  if (!osk) return;
+  const rows = oskKeys();
+  const field = osk.text ? `<span>${esc(osk.text)}</span><i class="caret"></i>` : `<i class="caret"></i><span class="ph">${esc(osk.placeholder || '')}</span>`;
+  $('osk').innerHTML = `<div class="osk-card"><div class="osk-title">${esc(osk.title || '')}</div><div class="osk-field">${field}</div>` +
+    rows.map((row, r) => `<div class="osk-row">${row.map((k, c) => `<div class="osk-key${k.wide ? ' wide' : ''}${k.primary ? ' primary' : ''}${r === osk.r && c === osk.c ? ' focus' : ''}" data-r="${r}" data-c="${c}">${esc(k.label)}</div>`).join('')}</div>`).join('') + '</div>';
+}
+function oskType(ch) {
+  if (/[A-Z]/.test(ch)) ch = (!osk.text || osk.text.endsWith(' ')) ? ch : ch.toLowerCase();   // smart capitals
+  osk.text = (osk.text + ch).slice(0, 60); oskChanged();
+}
+function oskChanged() { renderOsk(); if (osk && osk.onChange) osk.onChange(osk.text); }
+function oskPress(r, c) {
+  if (r !== undefined) { osk.r = r; osk.c = c; }
+  const k = oskKeys()[osk.r][osk.c];
+  const el = $('osk').querySelector(`.osk-key[data-r="${osk.r}"][data-c="${osk.c}"]`); press(el);
+  if (k.ch) { sfx.play('move'); return oskType(k.ch); }
+  if (k.id === 'space') { sfx.play('move'); osk.text = (osk.text + ' ').slice(0, 60); return oskChanged(); }
+  if (k.id === 'del') { sfx.play('back'); osk.text = osk.text.slice(0, -1); return oskChanged(); }
+  if (k.id === 'clear') { sfx.play('back'); osk.text = ''; return oskChanged(); }
+  if (k.id === 'done') closeOsk('done');
+}
+function oskRoute(name) {
+  const rows = oskKeys();
+  if (name === 'confirm') return oskPress();
+  if (name === 'back') return closeOsk('cancel');
+  if (name === 'up' || name === 'down') {
+    const r = clamp(osk.r + (name === 'up' ? -1 : 1), 0, rows.length - 1);
+    if (r === osk.r) return sfx.play('bump');
+    osk.c = Math.round(osk.c / Math.max(1, rows[osk.r].length - 1) * (rows[r].length - 1)); osk.r = r;
+  } else {
+    const n = rows[osk.r].length;
+    osk.c = (osk.c + (name === 'left' ? -1 : 1) + n) % n;
+  }
+  sfx.play('move'); renderOsk();
+}
+let query = '';
+function openSearch(initial) {
+  const before = query;
+  openOsk({ title: 'Search your library', value: initial != null ? initial : query, placeholder: 'Game title or serial',
+    onChange: (t) => { query = t.trim(); idx = 0; gridY = 0; renderTiles(); },
+    onDone: (t) => { query = t.trim(); renderTiles(); zone = items.length ? 'shelf' : 'chips'; refreshFocus(); notifySelection(); },
+    onCancel: () => { query = before; renderTiles(); refreshFocus(); } });
+}
+function clearSearch() { if (!query) return; query = ''; sfx.play('back'); renderTiles(); refreshFocus(); toast('Search cleared', 'info', 1000); }
+
+// ======================================================================= sort + collections
+const SORTS = [{ id: 'title', label: 'Title' }, { id: 'recent', label: 'Last played' },
+  { id: 'playtime', label: 'Most played' }, { id: 'added', label: 'Recently added' }];
+let collections = [];
+async function loadCollections() {
+  const r = await rpc('collections.list');
+  if (r.error) return;
+  collections = r.collections.map((c) => c.name);
+  if (prefs.filter.startsWith('c:') && !collections.includes(prefs.filter.slice(2))) { prefs.filter = 'all'; renderTiles(); }
+  renderChips();
+}
+function cycleSort() {
+  const i = SORTS.findIndex((s) => s.id === prefs.sort);
+  const s = SORTS[(i + 1) % SORTS.length];
+  const keep = isGame(cur()) ? cur().serial : null;
+  prefs.sort = s.id; rpc('prefs.set', { key: 'sort', value: s.id });
+  sfx.play('tab'); idx = 0; gridY = 0; renderTiles(keep); refreshFocus();
+  toast(`Sorted by ${s.label.toLowerCase()}`, 'info', 1100);
+}
+async function openCollections(it, after) {
+  const list = openModal({ small: true, title: 'Collections', sub: it.title, rows: [{ t: 'info', label: 'Loading…', spin: true }],
+    onBack: () => { closeModal(); if (after) after(); } });
+  const mine = new Set(it.collections || []);
+  const build = (cols) => [
+    ...(cols.length ? cols.map((c) => ({ t: 'check', key: 'c:' + c.name, label: c.name, desc: `${c.count} game${c.count === 1 ? '' : 's'}`, on: mine.has(c.name),
+      set: async (on) => {
+        on ? mine.add(c.name) : mine.delete(c.name);
+        const x = await rpc('game.collections', { serial: it.serial, names: [...mine] });
+        if (x.error) { sfx.play('error'); toast(x.error, 'err'); } else it.collections = x.collections;
+      } }))
+      : [{ t: 'info', label: 'No collections yet. Make one to group games your way, like "Couch co-op" or "Finished".' }]),
+    { t: 'button', key: 'new', label: 'New collection', icon: 'plus', value: '', act: () => openOsk({
+      title: 'Name the new collection', placeholder: 'e.g. Couch co-op',
+      onDone: async (name) => {
+        if (!name.trim()) { sfx.play('error'); toast('Give the collection a name.', 'err'); return; }
+        const x = await rpc('collections.create', { name, serial: it.serial });
+        if (x.error) { sfx.play('error'); toast(x.error, 'err'); return; }
+        mine.add(name.trim().replace(/\s+/g, ' ')); it.collections = [...mine];
+        list.set(build(x.collections), { keep: true }); loadCollections(); sfx.play('success');
+      } }) },
+    { t: 'button', key: 'done', label: 'Done', cls: 'primary', act: () => { closeModal(); loadCollections(); if (after) after(); } }];
+  const r = await rpc('collections.list');
+  if (modalList !== list) return;
+  list.set(build(r.collections || []), { animate: true });
+}
+async function manageCollections() {
+  const list = openModal({ title: 'Collections', sub: 'Rename or delete your collections. Games stay in your library.', rows: [{ t: 'info', label: 'Loading…', spin: true }] });
+  const show = async () => {
+    const r = await rpc('collections.list');
+    const cols = r.collections || [];
+    list.set([...(cols.length ? cols.map((c) => ({ t: 'button', key: c.name, label: c.name, icon: 'library', value: `${c.count} game${c.count === 1 ? '' : 's'}`,
+      act: () => openModal({ small: true, title: c.name, rows: [
+        { t: 'button', key: 'rename', label: 'Rename', cls: 'center', act: () => openOsk({ title: `Rename ${c.name}`, value: c.name,
+          onDone: async (name) => { const x = await rpc('collections.rename', { old: c.name, new: name }); if (x.error) { sfx.play('error'); toast(x.error, 'err'); return; }
+            if (prefs.filter === 'c:' + c.name) prefs.filter = 'c:' + name.trim().replace(/\s+/g, ' ');
+            closeModal(true); show(); loadCollections(); } }) },
+        { t: 'button', key: 'delete', label: 'Delete collection', cls: 'danger', act: async () => { await rpc('collections.delete', { name: c.name }); closeModal(true); sfx.play('back'); show(); loadCollections(); } },
+        { t: 'button', key: 'cancel', label: 'Cancel', cls: 'center', act: () => closeModal() }] }) }))
+      : [{ t: 'info', label: 'No collections yet. Add a game to one from its page.' }]),
+    { t: 'button', key: 'done', label: 'Done', cls: 'primary', act: () => closeModal() }], { keep: true });
+  };
+  show();
+}
+
+// ======================================================================= per-game graphics
+async function openGraphics(it, after) {
+  const list = openModal({ title: 'Graphics', sub: `${it.title} · these override PCSX2’s settings for this game only`,
+    rows: [{ t: 'info', label: 'Loading…', spin: true }], onBack: () => { closeModal(); if (after) after(); } });
+  const r = await rpc('graphics.get', { serial: it.serial });
+  if (modalList !== list) return;
+  if (r.error) { list.set([{ t: 'info', label: r.error, kind: 'warn' }, { t: 'button', key: 'ok', label: 'Close', cls: 'center', act: () => closeModal() }]); return; }
+  const build = (opts) => [
+    ...opts.map((o) => ({ t: 'choice', key: o.key, label: o.label, desc: o.tip, value: o.value,
+      options: [{ v: null, l: `Global (${o.globalLabel})` }, ...o.choices.map((c) => ({ v: c.value, l: c.label }))],
+      set: async (v) => { const x = await rpc('graphics.set', { serial: it.serial, values: { [o.key]: v } }); if (x.error) { sfx.play('error'); toast(x.error, 'err'); } } })),
+    { t: 'button', key: 'reset', label: 'Use PCSX2’s global settings for everything', cls: 'center', act: async () => {
+      const x = await rpc('graphics.set', { serial: it.serial, values: Object.fromEntries(opts.map((o) => [o.key, null])) });
+      if (x.error) { sfx.play('error'); toast(x.error, 'err'); return; }
+      list.set(build(x.options), { keep: true }); toast('Back to PCSX2’s global settings.', 'ok', 1400); } },
+    { t: 'info', label: 'Saved as you change them; they apply the next time the game starts.' },
+    { t: 'button', key: 'done', label: 'Done', cls: 'primary', act: () => { closeModal(); if (after) after(); } }];
+  list.set(build(r.options), { animate: true });
+}
+
+// ======================================================================= game details page
+let detailsFor = null, dIdx = 0, dData = null;
+function detailActions(d) {
+  const a = [];
+  if (d.launchable) a.push({ id: 'launch', label: 'Play', icon: 'play', primary: true });
+  a.push({ id: 'install', label: 'Enhancements', icon: 'wand', primary: !d.launchable });
+  a.push({ id: 'graphics', label: 'Graphics', icon: 'chip' });
+  a.push({ id: 'favorite', label: d.favorite ? 'Unfavorite' : 'Favorite', icon: 'star' });
+  a.push({ id: 'collections', label: 'Collections', icon: 'library' });
+  a.push({ id: 'remove', label: '', icon: 'trash', iconOnly: true, title: 'Remove from library' });
+  return a;
+}
+function openDetails(it) {
+  detailsFor = it; dIdx = 0; dData = null;
+  screen = 'details'; zone = 'dactions';
+  $('library').classList.remove('on');
+  renderDetails();
+  requestAnimationFrame(() => requestAnimationFrame(() => $('details').classList.add('on')));
+  sfx.play('select'); refreshFocus();
+  refreshDetails();
+}
+async function refreshDetails() {
+  const it = detailsFor; if (!it) return;
+  const d = await rpc('game.details', { serial: it.serial });
+  if (screen !== 'details' || detailsFor !== it) return;
+  if (d.error) { toast(d.error, 'err'); return; }
+  dData = d; renderDetails(); renderPrompt();
+}
+function closeDetails(quiet) {
+  if (screen !== 'details') return;
+  screen = 'library'; zone = items.length ? 'shelf' : 'chips'; detailsFor = null;
+  $('details').classList.remove('on'); $('library').classList.add('on');
+  if (!quiet) sfx.play('back');
+  focusTile(true); refreshFocus();
+}
+function ago2(t) { return t ? ago(t) : 'never'; }
+function renderDetails() {
+  const it = detailsFor; if (!it) return;
+  const d = dData || { title: it.title, serial: it.serial, region: it.region, crc: it.crc, launchable: it.launchable, favorite: it.favorite,
+    collections: it.collections || [], playtimeLabel: '…', lastPlayed: it.played, sessions: [], patches: it.patches, cheats: it.cheats,
+    textures: it.textures, patchesOn: [], cheatsOn: 0, graphicsOverrides: [] };
+  const acts = detailActions(d);
+  dIdx = clamp(dIdx, 0, acts.length - 1);
+  const h = hue(it.serial);
+  const cover = it.cover ? `<img src="${esc(it.cover)}" alt="">` : `<div class="ph" style="position:absolute;inset:0;background:linear-gradient(160deg,hsl(${h},28%,30%),hsl(${(h + 40) % 360},30%,14%))">${esc(it.title)}</div>`;
+  const line = (on, label) => `<div class="dline${on ? ' on' : ''}">${svg(on ? 'check' : 'x')}<span>${esc(label)}</span></div>`;
+  const crcNote = d.crc ? `CRC ${d.crc}${d.crcSource === 'disc' ? ' (from your disc)' : ''}` : 'CRC unknown';
+  $('details').innerHTML =
+    `<div class="dcover">${cover}</div><div class="dbody">` +
+    `<div><h1 class="dtitle">${esc(d.title)}</h1><div class="dmeta">${esc([d.serial, d.region, crcNote, d.file].filter(Boolean).join('  ·  '))}</div></div>` +
+    `<div class="dstats"><div class="dstat"><span>Play time</span><b>${esc(d.running ? 'Playing now' : d.playtimeLabel)}</b></div>` +
+    `<div class="dstat"><span>Last played</span><b>${esc(ago2(d.lastPlayed))}</b></div>` +
+    (d.added ? `<div class="dstat"><span>Added</span><b>${esc(ago2(d.added))}</b></div>` : '') + `</div>` +
+    ((d.favorite || d.collections.length) ? `<div class="tags">${d.favorite ? `<span class="tag star">${svg('star')}Favorite</span>` : ''}${d.collections.map((c) => `<span class="tag">${esc(c)}</span>`).join('')}</div>` : '') +
+    `<div id="dactions">${acts.map((a, i) => `<div class="btn${a.primary ? ' primary' : ''}${a.iconOnly ? ' icon' : ''}${!modalList && !osk && i === dIdx ? ' focus' : ''}" data-d="${i}" ${a.title ? `title="${a.title}" aria-label="${a.title}"` : ''}>${svg(a.icon)}${a.label}</div>`).join('')}</div>` +
+    `<div class="dpanels"><div class="dpanel"><h3>Enhancements</h3>` +
+      line(d.patchesOn.length || d.patches, d.patchesOn.length ? `Patches on: ${d.patchesOn.slice(0, 3).join(', ')}${d.patchesOn.length > 3 ? '…' : ''}` : d.patches ? 'Patches installed' : 'No patches') +
+      line(d.cheatsOn, d.cheatsOn ? `${d.cheatsOn} cheat${d.cheatsOn === 1 ? '' : 's'} switched on` : d.cheats ? 'Cheats installed, none on' : 'No cheats') +
+      line(d.textures, d.textures ? 'Texture pack installed' : 'No texture pack') +
+      line(d.graphicsOverrides.length, d.graphicsOverrides.length ? `Graphics: ${d.graphicsOverrides.slice(0, 2).join(', ')}${d.graphicsOverrides.length > 2 ? '…' : ''}` : 'PCSX2’s global graphics') +
+    `</div><div class="dpanel"><h3>Recent sessions</h3>` +
+      (d.sessions.length ? d.sessions.slice(0, 5).map((s) => `<div class="dline on"><span>${esc(new Date(s.start * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }))}</span><span class="grow"></span><span>${s.minutes} min</span></div>`).join('')
+        : `<div class="dline"><span>${dData ? 'Sessions you start from PCTX are listed here. Play time above also counts games started from PCSX2.' : 'Loading…'}</span></div>`) +
+    `</div></div></div>`;
+}
+function runDetailAction(id) {
+  const it = detailsFor; if (!it) return;
+  const back = () => refreshDetails();
+  if (id === 'launch') return launch(it);
+  if (id === 'install') { sfx.play('select'); return openEnhancements(it); }
+  if (id === 'graphics') { sfx.play('select'); return openGraphics(it, back); }
+  if (id === 'favorite') return toggleFavorite(it).then(back);
+  if (id === 'collections') { sfx.play('select'); return openCollections(it, back); }
+  if (id === 'remove') { sfx.play('select'); return openConfirmRemove(it); }
+}
+const detailsNav = {
+  left() { if (dIdx > 0) { dIdx--; sfx.play('move'); renderDetails(); renderPrompt(); } else sfx.play('bump'); },
+  right() { if (dIdx < detailActions(dData || detailsFor).length - 1) { dIdx++; sfx.play('move'); renderDetails(); renderPrompt(); } else sfx.play('bump'); },
+  up() { sfx.play('bump'); }, down() { sfx.play('bump'); },
+  confirm() { const a = detailActions(dData || detailsFor)[dIdx]; if (a) { press($('dactions') && $('dactions').children[dIdx]); runDetailAction(a.id); } },
+  back() { closeDetails(); },
+};
+
 // ======================================================================= input routing
 function route(name) {
   if (splashOn) return;
+  if (osk) return oskRoute(name);
   if (modalList) {
     if (name === 'up') return modalList.move(-1);
     if (name === 'down') return modalList.move(1);
@@ -1126,20 +1470,39 @@ function route(name) {
     if (name === 'back') return modalList.onBack ? modalList.onBack() : closeModal();
     return;
   }
-  const h = screen === 'settings' ? settingsNav : lib;
+  const h = screen === 'settings' ? settingsNav : screen === 'details' ? detailsNav : lib;
   if (h[name]) h[name]();
 }
 ['up', 'down', 'left', 'right', 'confirm', 'back'].forEach((n) => input.on(n, () => route(n)));
-input.on('button2', () => { if (!modalList && screen === 'library') { const it = cur(); if (isGame(it) && it.launchable) launch(it); else sfx.play('error'); } });
-input.on('button3', () => { if (!modalList && screen === 'library') toggleFavorite(cur()); });
-input.on('button4', () => { if (!modalList && screen === 'library' && games.length) setFilter(filterIdx() - 1); });
-input.on('button5', () => { if (!modalList && screen === 'library' && games.length) setFilter(filterIdx() + 1); });
-input.on('button8', () => { if (!modalList && screen === 'library') toggleMode(); });
-input.on('button9', () => { if (!modalList) showScreen(screen === 'settings' ? 'library' : 'settings'); });
+input.on('button2', () => {
+  if (osk) { osk.text = osk.text.slice(0, -1); sfx.play('back'); return oskChanged(); }
+  if (modalList) return;
+  const it = screen === 'details' ? detailsFor : screen === 'library' ? cur() : null;
+  if (isGame(it) && it.launchable) launch(it); else sfx.play('error');
+});
+input.on('button3', () => {
+  if (osk) { osk.text = (osk.text + ' ').slice(0, 60); sfx.play('move'); return oskChanged(); }
+  if (modalList) return;
+  if (screen === 'details') return runDetailAction('favorite');
+  if (screen === 'library') toggleFavorite(cur());
+});
+input.on('button4', () => { if (!osk && !modalList && screen === 'library' && games.length) setFilter(filterIdx() - 1); });
+input.on('button5', () => { if (!osk && !modalList && screen === 'library' && games.length) setFilter(filterIdx() + 1); });
+input.on('button8', () => { if (!osk && !modalList && screen === 'library') toggleMode(); });
+input.on('button9', () => { if (osk) return closeOsk('done'); if (!modalList) showScreen(screen === 'settings' ? 'library' : 'settings'); });
 input.onModeChange(renderPrompt);
 
 window.addEventListener('keydown', (e) => {
   const k = e.key, typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+  if (osk && !typing) {
+    if (k.length === 1 && !e.ctrlKey && !e.altKey) { if (k === ' ') { osk.text = (osk.text + ' ').slice(0, 60); oskChanged(); } else { osk.text = (osk.text + k).slice(0, 60); oskChanged(); } }
+    else if (k === 'Backspace') { osk.text = osk.text.slice(0, -1); oskChanged(); }
+    else if (k === 'Enter') closeOsk('done');
+    else if (k === 'Escape') closeOsk('cancel');
+    else if (k.startsWith('Arrow')) oskRoute(k.slice(5).toLowerCase());
+    else return;
+    e.preventDefault(); return;
+  }
   if (typing) {
     const inp = document.activeElement;
     if (k === 'Enter' || k === 'ArrowDown' || k === 'Tab') { inp.blur(); if (modalList) modalList.move(1); }
@@ -1161,6 +1524,14 @@ window.addEventListener('keydown', (e) => {
     else if (k === 'Delete') { const it = cur(); if (isGame(it)) { sfx.play('select'); openConfirmRemove(it); } }
     else if (k === '+' || k === '=') setPref('zoom', clamp(Math.round(((Number(prefs.zoom) || 1) + 0.1) * 10) / 10, 0.7, 1.6));
     else if (k === '-' || k === '_') setPref('zoom', clamp(Math.round(((Number(prefs.zoom) || 1) - 0.1) * 10) / 10, 0.7, 1.6));
+    else if (k === 'Tab') showScreen('settings');
+    else if ((lower === 's' || k === '/') && games.length) { sfx.play('select'); openSearch(); }
+    else if (lower === 'o' && games.length) cycleSort();
+    else return;
+  } else if (screen === 'details') {
+    if (lower === 'p') runDetailAction('launch');
+    else if (lower === 'f') runDetailAction('favorite');
+    else if (k === 'Delete') runDetailAction('remove');
     else if (k === 'Tab') showScreen('settings');
     else return;
   } else if (k === 'Tab') showScreen('library');
@@ -1204,7 +1575,16 @@ $('stage').addEventListener('wheel', (e) => {
   setIdx(idx + ((e.deltaY || e.deltaX) > 0 ? 1 : -1));
 }, { passive: false });
 $('nav').addEventListener('click', (e) => { const n = e.target.closest('.tab'); if (!n) return; navIdx = Number(n.dataset.n); navConfirm(); });
-$('chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (!c) return; setFilter(Number(c.dataset.f)); });
+$('chips').addEventListener('click', (e) => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  const k = Number(c.dataset.k), n = filterList().length;
+  zone = 'chips'; chipIdx = k;
+  if (k === 0) { sfx.play('select'); return openSearch(); }
+  if (k === n + 1) return cycleSort();
+  setFilter(k - 1);
+});
+$('details').addEventListener('click', (e) => { const b = e.target.closest('#dactions .btn'); if (!b) return; dIdx = Number(b.dataset.d); renderDetails(); detailsNav.confirm(); });
+$('osk').addEventListener('click', (e) => { const k = e.target.closest('.osk-key'); if (!k || !osk) return; oskPress(Number(k.dataset.r), Number(k.dataset.c)); });
 $('actions').addEventListener('click', (e) => { const b = e.target.closest('.btn'); if (!b) return; actIdx = Number(b.dataset.a); zone = 'actions'; refreshFocus(); lib.confirm(); });
 $('welcomeBtns').addEventListener('click', (e) => { const b = e.target.closest('.btn'); if (!b) return; actIdx = Number(b.dataset.w); zone = 'welcome'; lib.confirm(); });
 $('cats').addEventListener('click', (e) => { const c = e.target.closest('.cat'); if (!c) return; catIdx = Number(c.dataset.c); zone = 'cats'; sfx.play('move'); renderCats(); loadCategory(true); renderPrompt(); });
@@ -1220,12 +1600,28 @@ function renderPrompt() {
   const W = (name) => `<span class="pad wide">${L[name]}</span>`;
   const hint = (icon, text) => `<span class="hint">${icon}<span>${text}</span></span>`;
   const left = [], right = [];
+  if (osk) {
+    if (pad) left.push(hint('<span class="dpad"></span>', 'Move'), hint(P('left'), 'Delete'), hint(P('top'), 'Space'));
+    else left.push(hint(K('A') + K('\u2026') + K('Z'), 'Type'), hint(K('\u232B'), 'Delete'));
+    right.push(pad ? hint(P('bottom'), 'Press key') : '', pad ? hint(W('menu'), 'Done') : hint(K('Enter'), 'Done'), pad ? hint(P('right'), 'Cancel') : hint(K('Esc'), 'Cancel'));
+    $('prompt').innerHTML = left.join('') + '<span class="grow"></span>' + right.join(''); return;
+  }
+  if (screen === 'details' && !modalList) {
+    const a = detailActions(dData || detailsFor || {})[dIdx];
+    const lbl = a ? (a.label || a.title) : 'Select';
+    if (pad) { left.push(hint('<span class="dpad"></span>', 'Move')); right.push(hint(P('top'), 'Favorite'), hint(P('bottom'), lbl), hint(P('right'), 'Back')); if (detailsFor && detailsFor.launchable) right.unshift(hint(P('left'), 'Play')); }
+    else if (dev === 'mouse') left.push(hint(M('Click'), 'Select'), hint(M('Right-click'), 'Back'));
+    else { left.push(hint(K('\u2190') + K('\u2192'), 'Move')); right.push(hint(K('F'), 'Favorite'), hint(K('Enter'), lbl), hint(K('Esc'), 'Back')); if (detailsFor && detailsFor.launchable) right.unshift(hint(K('P'), 'Play')); }
+    $('prompt').innerHTML = left.join('') + '<span class="grow"></span>' + right.join(''); return;
+  }
   const row = modalList ? modalList.current() : (screen === 'settings' && zone === 'rows' ? paneList.current() : null);
   const adjustable = row && (row.t === 'slider' || row.t === 'choice');
   const it = cur(), game = !modalList && screen === 'library' && zone === 'shelf' && isGame(it);
   const confirmLabel = modalList ? 'Choose' : zone === 'nav' ? 'Open' : row && (row.t === 'toggle' || row.t === 'check') ? 'Toggle'
-    : screen === 'library' && zone === 'shelf' && isGame(it) ? (it.launchable ? 'Options' : 'Enhancements') : 'Select';
-  const backLabel = modalList ? 'Close' : screen === 'library' && (zone === 'shelf' || zone === 'welcome' || !games.length) ? 'Exit' : 'Back';
+    : screen === 'library' && zone === 'shelf' && isGame(it) ? 'Details'
+    : screen === 'library' && zone === 'chips' ? (chipIdx === 0 ? 'Search' : chipIdx === filterList().length + 1 ? 'Change sort' : 'Select') : 'Select';
+  const backLabel = modalList ? 'Close' : query && screen === 'library' && (zone === 'shelf' || zone === 'chips') ? 'Clear search'
+    : screen === 'library' && (zone === 'shelf' || zone === 'welcome' || !games.length) ? 'Exit' : 'Back';
 
   if (pad) {
     left.push(hint('<span class="dpad"></span>', adjustable ? 'Move / Adjust' : 'Move'));
@@ -1241,7 +1637,7 @@ function renderPrompt() {
     if (game && it.launchable) left.push(hint(M('Double-click'), 'Play'));
   } else {
     left.push(hint(K('←') + K('↑') + K('↓') + K('→'), adjustable ? 'Move / Adjust' : 'Move'));
-    if (!modalList && screen === 'library' && games.length) left.push(hint(K('Q') + K('E'), 'Filter'), hint(K('G'), mode === 'grid' ? 'Shelf' : 'Grid'));
+    if (!modalList && screen === 'library' && games.length) left.push(hint(K('S'), 'Search'), hint(K('Q') + K('E'), 'Filter'), hint(K('G'), mode === 'grid' ? 'Shelf' : 'Grid'));
     if (!modalList) left.push(hint(K('Tab'), screen === 'settings' ? 'Library' : 'Settings'));
     right.push(hint(K('Enter'), confirmLabel), hint(K('Esc'), backLabel));
     if (game) { if (it.launchable) right.unshift(hint(K('P'), 'Play')); right.unshift(hint(K('F'), it.favorite ? 'Unfavorite' : 'Favorite')); }
@@ -1258,6 +1654,11 @@ window.setGames = function (list) {
   renderTiles(keep);
   if (first && games.length && screen === 'library' && (zone === 'welcome' || zone === 'chips')) { zone = 'shelf'; refreshFocus(); }
   if (screen === 'settings' && CATS[catIdx].id === 'library') loadCategory(false);
+  loadCollections();
+  if (screen === 'details' && detailsFor) {
+    const g = games.find((x) => x.serial === detailsFor.serial);
+    if (g) { detailsFor = g; refreshDetails(); } else closeDetails(true);
+  }
   notifySelection();
 };
 function patchGame(serial, fn) {
@@ -1290,9 +1691,11 @@ tick(); setInterval(tick, 10000);
 rpc('prefs.get').then((p) => {
   if (p && !p.error) Object.assign(prefs, p);
   applyPrefs(); renderTiles(isGame(cur()) ? cur().serial : null);
+  loadCollections();
 });
 setTimeout(() => { $('splash').classList.remove('on'); splashOn = false; sfx.play('boot'); renderPrompt(); }, 900);
-window.__bp = { state: () => ({ idx, zone, screen, mode, n: items.length, games: games.length, filter: prefs.filter, modal: modalList ? modalList.title : null, device: input.device, cat: CATS[catIdx].id }), items: () => items };
+window.__bp = { state: () => ({ idx, zone, screen, mode, n: items.length, games: games.length, filter: prefs.filter, sort: prefs.sort, query, chipIdx,
+  modal: modalList ? modalList.title : null, osk: osk ? osk.text : null, details: detailsFor ? detailsFor.serial : null, device: input.device, cat: CATS[catIdx].id }), items: () => items };
 </script>
 </body>
 </html>

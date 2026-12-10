@@ -2,48 +2,49 @@
   <img src="logo.png" alt="PCTX" width="440">
 </p>
 
-PCTX manages cheats, patches and HD texture packs for your PCSX2 game library. Pick a game, choose what you want, and PCTX installs it and switches it on in PCSX2 for you.
+PCTX is a companion app for PCSX2. It keeps track of your PS2 games and makes it easy to add patches, cheats and HD texture packs to them, without digging through folders or renaming `.pnach` files by hand.
 
-It's a Windows app. It doesn't include games, BIOS files or emulator code, and it isn't affiliated with the PCSX2 project.
+It runs on Windows. It doesn't come with any games, BIOS files or emulator code, and it's not an official PCSX2 project.
 
-## What it does
+## What you can do with it
 
-- **Builds your library** from a folder of PS2 disc images (`.iso`, `.bin`, `.cso`, `.chd`), with cover art.
-- **Enhancements for each game:** widescreen, no-interlacing and bug-fix patches, cheats, and texture packs, all on one screen. **Use recommended** picks the safe ones for you.
-- **Matches your exact disc** by reading its CRC, so patches and cheats are for your version of the game.
-- **Turns things on in PCSX2** (per-game patches and cheats, texture loading), so what you install actually works.
-- **Two interfaces:** *Classic*, a desktop window like PCSX2's game list, and *Big Picture*, a fullscreen mode for controllers. Switch with **F11**.
-- **Launches games** in PCSX2 straight from the library.
+Point it at the folder with your disc images and it builds a library with cover art. For each game you get a page showing how long you've played it, when you last played, and what's installed.
+
+The Enhancements screen pulls together widescreen and no-interlacing patches, bug fixes, cheats and texture packs for that game. If you don't want to think about it, hit **Use recommended**. PCTX reads the CRC straight from your disc image, so what it installs matches your exact copy, and it switches everything on in PCSX2 so it actually works the next time you boot the game.
+
+You can also set graphics options per game (resolution, renderer, aspect ratio, filtering and a few more), mark favorites, group games into your own collections, and search or sort the library.
+
+There are two ways to use it. Classic is a normal desktop window, laid out a lot like PCSX2's own game list. Big Picture is a fullscreen mode made for a controller and a TV, with an on-screen keyboard for search. Press **F11** to switch between them.
 
 ## Download
 
-Get it from the [Releases](https://github.com/DahSidiAbdallah/PCSX2-Patch_Texture-Manager/releases) page. You need Windows 10 or 11 (64-bit) and PCSX2.
+Grab the latest version from the [Releases](https://github.com/DahSidiAbdallah/PCTX/releases) page. You'll need 64-bit Windows 10 or 11 and PCSX2 already installed.
 
-- **Installer** (`PCTX-<version>-Setup.exe`): installs for your user, no admin rights needed.
-- **Portable** (`PCTX-<version>-Windows-Portable.zip`): unzip anywhere and run `PCTX.exe`. Settings stay in that folder.
+- `PCTX-<version>-Setup.exe` installs it for your user account. No admin rights needed.
+- `PCTX-<version>-Windows-Portable.zip` is the portable version. Unzip it anywhere and run `PCTX.exe`; it keeps its settings in that folder.
 
-If Windows SmartScreen warns you the first time, choose **More info > Run anyway**.
+Windows might show a SmartScreen warning the first time since the app isn't signed. Click **More info**, then **Run anyway**.
 
-## Getting started
+## First steps
 
-1. Open **File > Settings** and set PCSX2's data folder (**Detect** usually finds it).
+1. Go to **File > Settings** and set your PCSX2 data folder. The **Detect** button usually finds it for you.
 2. Use **File > Scan Folder** to add your games.
-3. Select a game, open **Enhancements**, press **Use recommended** (or pick what you want), then **Apply**.
+3. Pick a game, open **Enhancements**, choose what you want (or press **Use recommended**) and hit **Apply**.
 
-## Run from source
+## Running from source
 
-Needs Python 3.10 or newer.
+You'll need Python 3.10 or newer.
 
 ```powershell
-git clone https://github.com/DahSidiAbdallah/PCSX2-Patch_Texture-Manager.git
-cd PCSX2-Patch_Texture-Manager
+git clone https://github.com/DahSidiAbdallah/PCTX.git
+cd PCTX
 pip install -r requirements.txt
 python main.py
 ```
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports and pull requests are welcome. Have a look at [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 

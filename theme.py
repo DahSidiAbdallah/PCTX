@@ -115,6 +115,19 @@ def classic_qss() -> str:
     QListWidget::item {{ border-radius: 4px; padding: 4px; }}
     QListWidget::item:hover {{ background-color: rgba(255, 255, 255, 18); }}
     QListWidget::item:selected {{ background-color: {c['highlight']}; color: #ffffff; }}
+    QFrame#detailsPanel {{ background-color: #2c2c2c; border-left: 1px solid #1c1c1c; }}
+    QFrame#detailsPanel QScrollArea, QFrame#detailsPanel QScrollArea > QWidget > QWidget {{ background: transparent; }}
+    QFrame#detailsSection {{ background-color: #252525; border: 1px solid #333333; border-radius: 6px; }}
+    QLabel#detailsHead {{ color: {c['muted']}; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }}
+    QFrame#detailsPanel QPushButton {{ background-color: #3b3b3b; border: 1px solid #4d4d4d; border-radius: 4px;
+        padding: 6px 10px; color: {c['text']}; }}
+    QFrame#detailsPanel QPushButton:hover {{ background-color: #464646; border-color: #5a5a5a; }}
+    QFrame#detailsPanel QPushButton:pressed {{ background-color: #303030; }}
+    QFrame#detailsPanel QPushButton:disabled {{ color: {c['disabled']}; background-color: #333333; border-color: #3d3d3d; }}
+    QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON} {{ background-color: #2e7d32; border-color: #1b5e20; color: white; font-weight: 600; }}
+    QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:hover {{ background-color: #388e3c; }}
+    QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:disabled {{ background-color: #333333; border-color: #3d3d3d; color: {c['disabled']}; }}
+    QSplitter::handle {{ background-color: #1c1c1c; }}
     QSlider::groove:horizontal {{ height: 4px; background: #262626; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {c['highlight']}; border-radius: 2px; }}
     QSlider::handle:horizontal {{ background: #e8e8e8; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}

@@ -24,10 +24,12 @@ from collections import deque
 import time
 import logging
 
-from PySide6.QtCore import Qt, QThread, Signal, QSize, QSettings, QTimer, QCoreApplication, QPoint, QPointF, QRectF, QEventLoop, QUrl
+from PySide6.QtCore import (Qt, QThread, Signal, QSize, QSettings, QTimer, QCoreApplication, QPoint, QPointF, QRectF,
+                            QEventLoop, QUrl, QEvent, QPropertyAnimation, QEasingCurve)
 import sys
 from PySide6.QtGui import (QIcon, QPixmap, QDragEnterEvent, QDropEvent, QAction, QActionGroup, QPainter,
-                           QColor, QPen, QDesktopServices, QKeySequence, QShortcut)
+                           QColor, QPen, QDesktopServices, QKeySequence, QShortcut, QPainterPath, QFont,
+                           QFontMetrics, QPalette)
 import concurrent.futures
 
 # Application icon: multi-resolution .ico with hand-tuned small sizes (see
@@ -151,6 +153,7 @@ import texture_upscale
 import bigpicture
 import disc
 import enhancements
+import library_meta
 import texture_catalog
 import patches_online
 # Imported here, on the main thread, on purpose: textures_install pulls in py7zr, whose
@@ -6193,6 +6196,15 @@ class EnhancementsDialog(QDialog):
         self._build_patches_tab()
         self._build_cheats_tab()
         self._build_textures_tab()
+        self.graphics_form = None
+        if o.get("graphics"):
+            self.graphics_form = GraphicsForm(o["graphics"])
+            gw = QWidget()
+            gl = QVBoxLayout(gw)
+            gl.addWidget(self._note("Overrides PCSX2's own graphics settings for this game only."))
+            gl.addWidget(self.graphics_form)
+            gl.addStretch(1)
+            self.tabs.addTab(gw, icons.tab_icon("settings"), "Graphics")
         self._build_checks_tab()
 
         log_btn = QPushButton("What was searched…")
@@ -6418,7 +6430,8 @@ class EnhancementsDialog(QDialog):
                 "cheatsOverwrite": bool(self.cheats_overwrite_cb and self.cheats_overwrite_cb.isChecked()),
                 "texture": self.texture_list.currentRow() - 1,
                 "texturesOverwrite": bool(self.textures_overwrite_cb and self.textures_overwrite_cb.isChecked()),
-                "remove": remove, "fixes": [k for k, cb in self.fix_boxes.items() if cb.isChecked()]}
+                "remove": remove, "fixes": [k for k, cb in self.fix_boxes.items() if cb.isChecked()],
+                "graphics": self.graphics_form.values() if self.graphics_form else None}
 
 
 def texture_candidate_label(t: dict) -> str:
@@ -6524,6 +6537,514 @@ class _SortItem(QTableWidgetItem):
         return super().__lt__(other)
 
 
+class CoverGridDelegate(QStyledItemDelegate):
+    """Draws the Classic cover grid: rounded covers with a soft shadow, a short
+    lift-and-glow animation on hover, an accent ring on the selected game,
+    status pills (P/C/T) and a favorite star, and the title underneath.
+    Covers come from the item's icon (already cached at grid resolution), so
+    painting never decodes an image."""
+
+    FLAGS_ROLE = Qt.UserRole + 2     # (patches, cheats, textures, favorite)
+    RADIUS = 7
+
+    def __init__(self, view: QListWidget):
+        super().__init__(view)
+        self.view = view
+        self._hover: Dict[int, float] = {}
+        self._target: Dict[int, float] = {}
+        self._hover_row: Optional[int] = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(15)
+        self._timer.timeout.connect(self._tick)
+        # While the zoom slider moves, covers are scaled with the fast filter;
+        # the smooth one comes back a moment after it stops.
+        self.fast = False
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(180)
+        self._settle.timeout.connect(self._smooth_again)
+        view.setMouseTracking(True)
+        view.viewport().installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == QEvent.MouseMove:
+            idx = self.view.indexAt(ev.position().toPoint())
+            self._set_hover(idx.row() if idx.isValid() else None)
+        elif t == QEvent.Leave:
+            self._set_hover(None)
+        return False
+
+    def _set_hover(self, row: Optional[int]):
+        if row == self._hover_row:
+            return
+        if self._hover_row is not None:
+            self._target[self._hover_row] = 0.0
+        if row is not None:
+            self._target[row] = 1.0
+        self._hover_row = row
+        self._timer.start()
+
+    def reset(self):
+        self._hover.clear()
+        self._target.clear()
+        self._hover_row = None
+
+    def _tick(self):
+        model = self.view.model()
+        busy = False
+        for row, target in list(self._target.items()):
+            v = self._hover.get(row, 0.0)
+            v += (target - v) * 0.32
+            if abs(v - target) < 0.02:
+                v = target
+            else:
+                busy = True
+            if v == 0.0 and target == 0.0:
+                self._hover.pop(row, None)
+                self._target.pop(row, None)
+            else:
+                self._hover[row] = v
+            if row < model.rowCount():
+                self.view.update(model.index(row, 0))
+        if not busy:
+            self._timer.stop()
+
+    def zooming(self):
+        self.fast = True
+        self._settle.start()
+
+    def _smooth_again(self):
+        self.fast = False
+        self.view.viewport().update()
+
+    def sizeHint(self, option, index):
+        return self.view.gridSize()
+
+    def paint(self, p: QPainter, option, index):
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, not self.fast)
+        r = QRectF(option.rect)
+        cw, ch = self.view.iconSize().width(), self.view.iconSize().height()
+        h = self._hover.get(index.row(), 0.0)
+        lift = 4.0 * h
+        cover = QRectF(r.x() + (r.width() - cw) / 2, r.y() + 8 - lift, cw, ch)
+        selected = bool(option.state & QStyle.State_Selected)
+
+        # soft shadow, deeper while hovered
+        p.setPen(Qt.NoPen)
+        for spread, alpha in ((7, 16), (4, 26), (2, 34)):
+            p.setBrush(QColor(0, 0, 0, alpha + int(18 * h)))
+            p.drawRoundedRect(cover.adjusted(-spread / 2, spread * 0.7 + lift * 0.5, spread / 2, spread + lift),
+                              self.RADIUS + 2, self.RADIUS + 2)
+        clip = QPainterPath()
+        clip.addRoundedRect(cover, self.RADIUS, self.RADIUS)
+        p.setClipPath(clip)
+        icon = index.data(Qt.DecorationRole)
+        if isinstance(icon, QIcon):
+            # the stored 240x320 cover, scaled by the painter (no per-paint copy)
+            p.drawPixmap(cover, icon.pixmap(QSize(*LibraryView.GRID_SRC)), QRectF(0, 0, *LibraryView.GRID_SRC))
+        if h > 0:
+            p.fillRect(cover, QColor(255, 255, 255, int(16 * h)))
+        p.setClipping(False)
+
+        if selected:
+            p.setPen(QPen(QColor(theme.CLASSIC["highlight"]), 3))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(cover.adjusted(-2.5, -2.5, 2.5, 2.5), self.RADIUS + 2, self.RADIUS + 2)
+        elif h > 0.01:
+            p.setPen(QPen(QColor(255, 255, 255, int(110 * h)), 1.4))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(cover.adjusted(-1, -1, 1, 1), self.RADIUS + 1, self.RADIUS + 1)
+
+        flags = index.data(self.FLAGS_ROLE) or ()
+        small = QFont(option.font)
+        small.setPointSizeF(max(6.5, option.font.pointSizeF() * 0.72))
+        small.setBold(True)
+        p.setFont(small)
+        bx, by = cover.left() + 6, cover.bottom() - 6 - 15
+        for letter, on in zip("PCT", flags[:3]):
+            if not on:
+                continue
+            pill = QRectF(bx, by, 17, 15)
+            p.setPen(QPen(QColor(63, 191, 95, 170), 1))
+            p.setBrush(QColor(10, 14, 19, 215))
+            p.drawRoundedRect(pill, 3, 3)
+            p.setPen(QColor("#c8f5d3"))
+            p.drawText(pill, Qt.AlignCenter, letter)
+            bx += 20
+        if len(flags) > 3 and flags[3]:
+            star = QRectF(cover.right() - 22, cover.top() + 5, 18, 18)
+            f2 = QFont(option.font)
+            f2.setPointSizeF(option.font.pointSizeF() * 1.15)
+            p.setFont(f2)
+            p.setPen(QColor(0, 0, 0, 160))
+            p.drawText(star.translated(0.8, 0.8), Qt.AlignCenter, "★")
+            p.setPen(QColor("#ffc83d"))
+            p.drawText(star, Qt.AlignCenter, "★")
+
+        title_font = QFont(option.font)
+        title_font.setWeight(QFont.DemiBold if selected or h > 0.5 else QFont.Normal)
+        p.setFont(title_font)
+        p.setPen(QColor("#ffffff") if selected else option.palette.color(QPalette.Text))
+        text_top = cover.bottom() + lift + 7
+        text = QRectF(r.x() + 3, text_top, r.width() - 6, r.bottom() - text_top)
+        fm = QFontMetrics(title_font)
+        title = index.data(Qt.DisplayRole) or ""
+        lines, words, line = [], title.split(), ""
+        for w in words:
+            trial = f"{line} {w}".strip()
+            if fm.horizontalAdvance(trial) <= text.width() or not line:
+                line = trial
+            else:
+                lines.append(line)
+                line = w
+        if line:
+            lines.append(line)
+        if len(lines) > 2:
+            lines = [lines[0], fm.elidedText(" ".join(lines[1:]), Qt.ElideRight, int(text.width()))]
+        p.drawText(text, Qt.AlignHCenter | Qt.AlignTop, "\n".join(fm.elidedText(l, Qt.ElideRight, int(text.width())) for l in lines))
+        p.restore()
+
+
+class GraphicsForm(QWidget):
+    """One drop-down per PCSX2 graphics option, each starting with
+    "Global (...)" (no per-game override)."""
+
+    def __init__(self, options: List[dict], parent=None):
+        super().__init__(parent)
+        form = QFormLayout(self)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        form.setVerticalSpacing(8)
+        self.boxes: Dict[str, QComboBox] = {}
+        self._options = options
+        for o in options:
+            box = QComboBox()
+            box.addItem(f"Global ({o['globalLabel']})", None)
+            for c in o["choices"]:
+                box.addItem(c["label"], c["value"])
+            i = box.findData(o["value"]) if o["value"] is not None else 0
+            box.setCurrentIndex(max(0, i))
+            box.setToolTip(o["tip"])
+            box.setMinimumWidth(240)
+            self.boxes[o["key"]] = box
+            lab = QLabel(o["label"] + ":")
+            lab.setToolTip(o["tip"])
+            form.addRow(lab, box)
+
+    def reset(self):
+        for box in self.boxes.values():
+            box.setCurrentIndex(0)
+
+    def values(self) -> Dict[str, Optional[str]]:
+        return {k: box.currentData() for k, box in self.boxes.items()}
+
+
+class GraphicsDialog(QDialog):
+    def __init__(self, title: str, options: List[dict], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Graphics · {title}")
+        lay = QVBoxLayout(self)
+        note = QLabel("These override PCSX2's own settings for this game only. "
+                      "They apply the next time the game starts.")
+        note.setWordWrap(True)
+        note.setObjectName(theme.OBJ_MUTED_LABEL)
+        lay.addWidget(note)
+        self.form = GraphicsForm(options)
+        lay.addWidget(self.form)
+        row = QHBoxLayout()
+        reset = QPushButton("Use global settings for everything")
+        reset.clicked.connect(self.form.reset)
+        row.addWidget(reset)
+        row.addStretch(1)
+        btns = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Save).setObjectName(theme.OBJ_SUCCESS_BUTTON)
+        btns.accepted.connect(self.accept)
+        btns.rejected.connect(self.reject)
+        row.addWidget(btns)
+        lay.addLayout(row)
+
+
+class GameDetailsPanel(QFrame):
+    """Classic's side panel for the selected game: big cover, play time,
+    enhancement status, recent sessions and the actions for it. Cross-fades
+    when the selection changes."""
+
+    WIDTH = 330
+
+    def __init__(self, library: 'LibraryView'):
+        super().__init__()
+        self.lib = library
+        self.setObjectName("detailsPanel")
+        self.setMinimumWidth(280)
+        self.setMaximumWidth(460)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+        self.body = QWidget()
+        scroll.setWidget(self.body)
+        lay = QVBoxLayout(self.body)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(10)
+
+        self.cover = QLabel()
+        self.cover.setAlignment(Qt.AlignCenter)
+        self.cover.setMinimumHeight(200)
+        lay.addWidget(self.cover)
+        self.title = QLabel()
+        self.title.setWordWrap(True)
+        f = self.title.font()
+        f.setPointSizeF(f.pointSizeF() * 1.45)
+        f.setBold(True)
+        self.title.setFont(f)
+        lay.addWidget(self.title)
+        self.meta = QLabel()
+        self.meta.setWordWrap(True)
+        self.meta.setObjectName(theme.OBJ_MUTED_LABEL)
+        self.meta.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.meta)
+        self.tags = QLabel()
+        self.tags.setWordWrap(True)
+        self.tags.setTextFormat(Qt.RichText)
+        lay.addWidget(self.tags)
+
+        stats = QHBoxLayout()
+        stats.setSpacing(16)
+        self.stat_play, self.stat_last = QLabel(), QLabel()
+        for w in (self.stat_play, self.stat_last):
+            w.setTextFormat(Qt.RichText)
+            stats.addWidget(w)
+        stats.addStretch(1)
+        lay.addLayout(stats)
+
+        self.btn_play = QPushButton(icons.tab_icon("launch"), "Play")
+        self.btn_play.setObjectName(theme.OBJ_SUCCESS_BUTTON)
+        self.btn_play.clicked.connect(self.lib._launch_in_pcsx2)
+        self.btn_enh = QPushButton(icons.tab_icon("enhance"), "Enhancements")
+        self.btn_enh.clicked.connect(self.lib._sync_selected)
+        row1 = QHBoxLayout()
+        row1.addWidget(self.btn_play, 1)
+        row1.addWidget(self.btn_enh, 1)
+        lay.addLayout(row1)
+        self.btn_gfx = QPushButton(icons.tab_icon("settings"), "Graphics")
+        self.btn_gfx.clicked.connect(self.lib._open_graphics)
+        self.btn_fav = QPushButton(icons.tab_icon("star_outline"), "Favorite")
+        self.btn_fav.clicked.connect(self.lib._toggle_favorite_selected)
+        self.btn_col = QPushButton(icons.tab_icon("view_grid"), "Collections")
+        self.btn_col.clicked.connect(lambda: self.lib._collections_menu().exec(
+            self.btn_col.mapToGlobal(self.btn_col.rect().bottomLeft())))
+        row2 = QHBoxLayout()
+        for b in (self.btn_gfx, self.btn_fav, self.btn_col):
+            row2.addWidget(b, 1)
+        lay.addLayout(row2)
+
+        self.status = QLabel()
+        self.status.setTextFormat(Qt.RichText)
+        self.status.setWordWrap(True)
+        lay.addWidget(self._section("Enhancements", self.status))
+        self.history = QLabel()
+        self.history.setTextFormat(Qt.RichText)
+        self.history.setWordWrap(True)
+        lay.addWidget(self._section("Recent sessions", self.history))
+        lay.addStretch(1)
+
+        self.empty = QLabel("Select a game to see its details.")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setObjectName(theme.OBJ_MUTED_LABEL)
+        lay.insertWidget(0, self.empty)
+
+        self._fx = QGraphicsOpacityEffect(self.body)
+        self._fx.setOpacity(1.0)
+        self.body.setGraphicsEffect(self._fx)
+        self._anim = QPropertyAnimation(self._fx, b"opacity", self)
+        self._anim.setDuration(160)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._shown: Optional[str] = None
+        self.show_game(None)
+
+    @staticmethod
+    def _section(title: str, content: QWidget) -> QWidget:
+        box = QFrame()
+        box.setObjectName("detailsSection")
+        l = QVBoxLayout(box)
+        l.setContentsMargins(12, 10, 12, 10)
+        l.setSpacing(4)
+        head = QLabel(title.upper())
+        head.setObjectName("detailsHead")
+        l.addWidget(head)
+        l.addWidget(content)
+        return box
+
+    def _rounded_cover(self, game: 'GameEntry') -> QPixmap:
+        w = min(240, self.width() - 40) if self.width() > 100 else 240
+        h = int(w * 4 / 3)
+        dpr = self.devicePixelRatioF()
+        src = self.lib._cover_pixmap(game, *LibraryView.GRID_SRC)
+        out = QPixmap(int(w * dpr), int(h * dpr))
+        out.setDevicePixelRatio(dpr)
+        out.fill(Qt.transparent)
+        p = QPainter(out)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, w, h), 10, 10)
+        p.setClipPath(path)
+        p.drawPixmap(QRectF(0, 0, w, h).toRect(), src)
+        p.end()
+        return out
+
+    def show_game(self, game: Optional['GameEntry']):
+        d = self.lib.game_details(game.serial) if game else None
+        has = d is not None
+        self.empty.setVisible(not has)
+        for w in (self.cover, self.title, self.meta, self.tags, self.btn_play, self.btn_enh, self.btn_gfx,
+                  self.btn_fav, self.btn_col, self.stat_play, self.stat_last, self.status.parentWidget(),
+                  self.history.parentWidget()):
+            w.setVisible(has)
+        if not has:
+            self._shown = None
+            return
+        if self._shown != game.serial:
+            self._anim.stop()
+            self._anim.setStartValue(0.35)
+            self._anim.setEndValue(1.0)
+            self._anim.start()
+        self._shown = game.serial
+        self.cover.setPixmap(self._rounded_cover(game))
+        self.title.setText(d["title"])
+        crc = f"CRC {d['crc']}" + (" (from your disc)" if d["crcSource"] == "disc" else "") if d["crc"] else "CRC unknown"
+        self.meta.setText("  ·  ".join(x for x in (d["serial"], d["region"], crc) if x))
+        chips = []
+        if d["favorite"]:
+            chips.append('<span style="color:#ffc83d">★ Favorite</span>')
+        chips += [f'<span style="color:#8cc8ff">● {html.escape(c)}</span>' for c in d["collections"]]
+        self.tags.setText("&nbsp;&nbsp;".join(chips))
+        self.tags.setVisible(bool(chips))
+        muted = theme.CLASSIC["muted"]
+        play = "Playing now" if d["running"] else d["playtimeLabel"]
+        last = BigPictureTime.ago(d["lastPlayed"]) if d["lastPlayed"] else "never"
+        self.stat_play.setText(f'<span style="color:{muted}">PLAY TIME</span><br><b style="font-size:13pt">{html.escape(play)}</b>')
+        self.stat_last.setText(f'<span style="color:{muted}">LAST PLAYED</span><br><b style="font-size:13pt">{html.escape(last)}</b>')
+        self.btn_play.setEnabled(d["launchable"])
+        self.btn_play.setToolTip("" if d["launchable"] else "Set the PCSX2 program in Settings and add the game's disc image to play it from here.")
+        self.btn_fav.setText("Unfavorite" if d["favorite"] else "Favorite")
+        self.btn_fav.setIcon(icons.tab_icon("star" if d["favorite"] else "star_outline"))
+        ok, no = theme.COLOR_SUCCESS, muted
+
+        check, dash, ell = "✓", "–", "…"
+
+        def line(on, text):
+            mark = check if on else dash
+            return f'<div style="color:{ok if on else no}">{mark}&nbsp; {html.escape(text)}</div>'
+        po = d["patchesOn"]
+        more = ell if len(po) > 3 else ""
+        self.status.setText(
+            line(bool(po) or d["patches"], f"Patches on: {', '.join(po[:3])}{more}" if po
+                 else "Patches installed" if d["patches"] else "No patches")
+            + line(d["cheatsOn"], f"{d['cheatsOn']} cheat(s) switched on" if d["cheatsOn"]
+                   else "Cheats installed, none on" if d["cheats"] else "No cheats")
+            + line(d["textures"], "Texture pack installed" if d["textures"] else "No texture pack")
+            + line(bool(d["graphicsOverrides"]), "Graphics: " + ", ".join(d["graphicsOverrides"][:2])
+                   if d["graphicsOverrides"] else "PCSX2's global graphics"))
+        if d["sessions"]:
+            self.history.setText("".join(
+                f'<div>{time.strftime("%b %d, %Y", time.localtime(s["start"]))}'
+                f'<span style="color:{muted}"> · {s["minutes"]} min</span></div>' for s in d["sessions"][:5]))
+        else:
+            self.history.setText(f'<span style="color:{muted}">Sessions you start from PCTX are listed here. '
+                                 f'Play time also counts games started from PCSX2.</span>')
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        g = self.lib._selected_game()
+        if g and self._shown == g.serial:
+            self.cover.setPixmap(self._rounded_cover(g))
+
+
+class BigPictureTime:
+    """'3 days ago'-style labels, matching the Big Picture page."""
+
+    @staticmethod
+    def ago(t: float) -> str:
+        days = (time.time() - t) / 86400
+        if days < 1:
+            return "today"
+        if days < 2:
+            return "yesterday"
+        if days < 30:
+            return f"{int(days)} days ago"
+        return time.strftime("%b %d, %Y", time.localtime(t))
+
+
+class CollectionsDialog(QDialog):
+    """Rename or delete collections (Tools > Manage Collections)."""
+
+    def __init__(self, library: 'LibraryView', parent=None):
+        super().__init__(parent)
+        self.lib = library
+        self.setWindowTitle("Collections")
+        self.resize(420, 360)
+        lay = QVBoxLayout(self)
+        self.list = QListWidget()
+        lay.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        for label, fn in (("New…", self._new), ("Rename…", self._rename), ("Delete", self._delete)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        lay.addLayout(row)
+        self._fill()
+
+    def _fill(self):
+        self.list.clear()
+        for name, members in sorted(self.lib.meta.collections.items(), key=lambda kv: kv[0].lower()):
+            it = QListWidgetItem(f"{name}  ({len(members)})")
+            it.setData(Qt.UserRole, name)
+            self.list.addItem(it)
+
+    def _current(self) -> Optional[str]:
+        it = self.list.currentItem()
+        return it.data(Qt.UserRole) if it else None
+
+    def _new(self):
+        name, ok = QInputDialog.getText(self, "New collection", "Name:")
+        if ok:
+            err = self.lib.meta.create_collection(name)
+            if err:
+                QMessageBox.warning(self, "Collections", err)
+            self.lib._after_meta_change()
+            self._fill()
+
+    def _rename(self):
+        old = self._current()
+        if not old:
+            return
+        name, ok = QInputDialog.getText(self, "Rename collection", "Name:", text=old)
+        if ok:
+            err = self.lib.meta.rename_collection(old, name)
+            if err:
+                QMessageBox.warning(self, "Collections", err)
+            self.lib._after_meta_change()
+            self._fill()
+
+    def _delete(self):
+        name = self._current()
+        if name and QMessageBox.question(self, "Delete collection",
+                                         f"Delete the collection \"{name}\"? The games stay in your library.") == QMessageBox.Yes:
+            self.lib.meta.delete_collection(name)
+            self.lib._after_meta_change()
+            self._fill()
+
+
 class LibraryView(QWidget):
     """The game library and everything done with it (scan, add, install, covers),
     shown in one of two ways:
@@ -6537,10 +7058,15 @@ class LibraryView(QWidget):
     """
 
     LIBRARY_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_library.json")
+    META_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_meta.json")
     COVER_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_thumbs")
 
-    COL_COVER, COL_TITLE, COL_SERIAL, COL_REGION, COL_CRC, COL_PATCHES, COL_CHEATS, COL_TEXTURES, COL_FILE = range(9)
-    HEADERS = ["", "Title", "Serial", "Region", "CRC", "Patches", "Cheats", "Textures", "Disc Image"]
+    (COL_COVER, COL_TITLE, COL_SERIAL, COL_REGION, COL_CRC, COL_PATCHES, COL_CHEATS, COL_TEXTURES,
+     COL_PLAYTIME, COL_LAST, COL_FILE) = range(11)
+    HEADERS = ["", "Title", "Serial", "Region", "CRC", "Patches", "Cheats", "Textures", "Play Time", "Last Played",
+               "Disc Image"]
+    FILTERS = [("all", "All Games"), ("favorites", "Favorites"), ("recent", "Recently Played"), ("installed", "Enhanced")]
+    SORTS = [("title", "Title"), ("recent", "Last played"), ("playtime", "Most played"), ("added", "Recently added")]
     LIST_ICON = (30, 40)
 
     def __init__(self, parent: 'MainWindow'):
@@ -6558,6 +7084,7 @@ class LibraryView(QWidget):
         self._status_cache: Dict[str, Tuple[bool, bool]] = {}   # serial -> installed flags (disk lookups)
         self._busy = False
         self._ui_ready = False   # actions fire before the widgets exist otherwise
+        self._sort_from_box = True
         self._cover_inflight: Optional[str] = None
         # Cover downloads arrive one at a time; coalesce the resulting redraws.
         self._refresh_timer = QTimer(self)
@@ -6578,6 +7105,12 @@ class LibraryView(QWidget):
         self._create_actions()
         self._build_ui()
         self._ui_ready = True
+        self.meta = library_meta.LibraryMeta(self.META_STORE)
+        self.meta.migrate(self._favorites_from_settings(), self._last_played())
+        self._running: Optional[Tuple[str, float, Any]] = None   # (serial, started, Popen) while PCSX2 runs
+        self._play_timer = QTimer(self)
+        self._play_timer.setInterval(2000)
+        self._play_timer.timeout.connect(self._poll_running_game)
         self._load_library()
         self._restore_view_prefs()
         self._refresh_library()
@@ -6639,8 +7172,16 @@ class LibraryView(QWidget):
                                          "Fullscreen, controller-friendly interface")
         self.act_settings = self._act("Settings…", "settings", self.parent.open_settings_dialog, "Ctrl+,",
                                       "PCSX2 folders and options")
-        self._selection_actions = (self.act_install, self.act_cheats, self.act_textures,
-                                   self.act_folder, self.act_copy_serial, self.act_remove)
+        self.act_graphics = self._act("Graphics…", "settings", self._open_graphics, "Ctrl+G",
+                                      "Per-game graphics settings (resolution, aspect ratio, filtering…)")
+        self.act_favorite = self._act("Favorite", "star", self._toggle_favorite_selected, "Ctrl+D",
+                                      "Add or remove the selected game from Favorites")
+        self.act_collections = self._act("Manage Collections…", "view_grid", self._manage_collections, None,
+                                         "Create, rename or delete collections")
+        self.act_details = self._act("Details Panel", "view_list", self._toggle_details, "Ctrl+I",
+                                     "Show the selected game's details beside the library", checkable=True)
+        self._selection_actions = (self.act_install, self.act_cheats, self.act_textures, self.act_graphics,
+                                   self.act_favorite, self.act_folder, self.act_copy_serial, self.act_remove)
 
     # ---- UI ----
     def _build_ui(self):
@@ -6677,6 +7218,18 @@ class LibraryView(QWidget):
         self.search_box.textChanged.connect(lambda _t: self._search_timer.start())
         self.toolbar.addWidget(self.search_box)
 
+        self.show_box = QComboBox()
+        self.show_box.setToolTip("Which games to show")
+        self.show_box.setMinimumWidth(130)
+        self.show_box.currentIndexChanged.connect(lambda _i: self._ui_ready and self._refresh_library(bp=False))
+        self.toolbar.addWidget(self.show_box)
+        self.sort_box = QComboBox()
+        self.sort_box.setToolTip("Sort order")
+        for sid, label in self.SORTS:
+            self.sort_box.addItem(f"Sort: {label}", sid)
+        self.sort_box.currentIndexChanged.connect(self._on_sort_changed)
+        self.toolbar.addWidget(self.sort_box)
+
         self.toolbar.addAction(self.act_view_list)
         self.toolbar.addAction(self.act_view_grid)
         self.zoom_slider = QSlider(Qt.Horizontal)
@@ -6698,7 +7251,16 @@ class LibraryView(QWidget):
         self.empty_page = self._build_empty_page()
         for w in (self.table, self.grid, self.empty_page):
             self.list_stack.addWidget(w)
-        cl.addWidget(self.list_stack, 1)
+        self.details = GameDetailsPanel(self)
+        self.splitter = QSplitter(Qt.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(1)
+        self.splitter.addWidget(self.list_stack)
+        self.splitter.addWidget(self.details)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
+        self.splitter.setSizes([900, GameDetailsPanel.WIDTH])
+        cl.addWidget(self.splitter, 1)
 
         # ---------- Big Picture ----------
         self.bp = bigpicture.BigPictureView()
@@ -6750,6 +7312,8 @@ class LibraryView(QWidget):
         g.setSpacing(6)
         g.setFrameShape(QFrame.NoFrame)
         g.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        g.verticalScrollBar().setSingleStep(24)
+        g.setItemDelegate(CoverGridDelegate(g))
         g.itemSelectionChanged.connect(self._on_classic_selection)
         g.itemActivated.connect(lambda _i: self._sync_selected())
         g.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -6811,6 +7375,14 @@ class LibraryView(QWidget):
 
     def _restore_view_prefs(self):
         s = app_settings()
+        i = self.sort_box.findData(s.value("ui/sort", "title", str))
+        self.sort_box.blockSignals(True)
+        self.sort_box.setCurrentIndex(max(0, i))
+        self.sort_box.blockSignals(False)
+        on = s.value("ui/details_panel", True)
+        on = on if isinstance(on, bool) else str(on).lower() in ("1", "true")
+        self.act_details.setChecked(on)
+        self.details.setVisible(on)
         try:
             self._grid_cover_w = max(theme.GRID_COVER_MIN, min(theme.GRID_COVER_MAX,
                                      int(s.value('ui/grid_zoom', theme.GRID_COVER_DEFAULT))))
@@ -6877,6 +7449,7 @@ class LibraryView(QWidget):
         are kept at a fixed high resolution and scaled by Qt as they're drawn, so
         dragging the slider never rebuilds anything."""
         self._grid_cover_w = value
+        self.grid.itemDelegate().zooming()
         self._apply_grid_size()
         self._zoom_save_timer.start()
 
@@ -6940,16 +7513,12 @@ class LibraryView(QWidget):
             s = self._status_cache[g.serial] = self._game_install_status(g)
         return s
 
-    def _grid_icon(self, g: GameEntry, cheats: bool, textures: bool) -> QIcon:
-        key = (cheats, textures)
+    def _grid_icon(self, g: GameEntry, cheats: bool = False, textures: bool = False) -> QIcon:
         hit = self._grid_icons.get(g.serial)
-        if hit and hit[0] == key:
+        if hit:
             return hit[1]
-        pm = self._cover_pixmap(g, *self.GRID_SRC)
-        if cheats or textures:
-            pm = self._badge_cover(pm, cheats, textures)
-        icon = QIcon(pm)
-        self._grid_icons[g.serial] = (key, icon)
+        icon = QIcon(self._cover_pixmap(g, *self.GRID_SRC))
+        self._grid_icons[g.serial] = ((), icon)
         return icon
 
     def _refresh_library(self, bp: bool = True, clear_status: bool = False):
@@ -6960,7 +7529,30 @@ class LibraryView(QWidget):
             self._status_cache.clear()
         needle = (self.search_box.text() or "").strip().upper() if hasattr(self, 'search_box') else ""
         ordered = sorted(self.games.values(), key=lambda g: (g.title or g.serial).upper())
-        shown = [g for g in ordered if self._matches_filter(g, needle)]
+        play = self._play_index()
+        stats = {g.serial: self.meta.play_stats(g.serial, play) for g in ordered}
+        patched = self._patches_installed_index()
+        self._fill_show_box()
+        show = self.show_box.currentData() or "all"
+        sort = self.sort_box.currentData() or "title"
+
+        def keep(g: GameEntry) -> bool:
+            if show == "favorites":
+                return g.serial in self.meta.favorites
+            if show == "recent":
+                return bool(stats[g.serial]["last"])
+            if show == "installed":
+                return g.serial.upper() in patched or any(self._status_for(g))
+            if show.startswith("c:"):
+                return g.serial in self.meta.collections.get(show[2:], [])
+            return True
+        shown = [g for g in ordered if self._matches_filter(g, needle) and keep(g)]
+        if sort == "recent":
+            shown.sort(key=lambda g: -stats[g.serial]["last"])
+        elif sort == "playtime":
+            shown.sort(key=lambda g: -stats[g.serial]["total"])
+        elif sort == "added":
+            shown.sort(key=lambda g: -self.meta.added.get(g.serial, 0.0))
 
         hh = self.table.horizontalHeader()
         col, order = hh.sortIndicatorSection(), hh.sortIndicatorOrder()
@@ -6970,18 +7562,30 @@ class LibraryView(QWidget):
             self.table.setSortingEnabled(False)
             self.table.setRowCount(0)
             self.grid.clear()
+            self.grid.itemDelegate().reset()
             self._apply_grid_size()
-            patched = self._patches_installed_index()
             for g in shown:
                 cheats, textures = self._status_for(g)
-                self._add_table_row(g, cheats, textures, g.serial.upper() in patched)
-                it = QListWidgetItem(self._grid_icon(g, cheats, textures), g.title or g.serial)
+                p = g.serial.upper() in patched
+                self._add_table_row(g, cheats, textures, p, stats[g.serial])
+                it = QListWidgetItem(self._grid_icon(g), g.title or g.serial)
                 it.setData(Qt.UserRole, g.serial)
-                it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+                it.setData(CoverGridDelegate.FLAGS_ROLE, (p, cheats, textures, g.serial in self.meta.favorites))
                 it.setToolTip(f"{g.title or g.serial}\n{g.serial}")
                 self.grid.addItem(it)
-            self.table.setSortingEnabled(True)
-            self.table.sortItems(col, order)
+            # The sort box decides the order; Title/Last played/Most played map
+            # onto table columns, Recently added keeps the order built above.
+            sort_col = {"title": (self.COL_TITLE, Qt.AscendingOrder), "recent": (self.COL_LAST, Qt.DescendingOrder),
+                        "playtime": (self.COL_PLAYTIME, Qt.DescendingOrder)}.get(sort)
+            if sort_col and self._sort_from_box:
+                col, order = sort_col
+            self._sort_from_box = False
+            if sort == "added" and col == self.COL_TITLE:
+                self.table.horizontalHeader().setSortIndicatorShown(False)
+            else:
+                self.table.horizontalHeader().setSortIndicatorShown(True)
+                self.table.setSortingEnabled(True)
+                self.table.sortItems(col, order)
         finally:
             self.table.setUpdatesEnabled(True)
             self.grid.setUpdatesEnabled(True)
@@ -6989,9 +7593,12 @@ class LibraryView(QWidget):
         self._show_list_page()
         self._select_in_classic(self._selected_serial)
         self.parent.set_library_count(len(self.games), len(shown))
+        if hasattr(self, "details"):
+            self.details.show_game(self._selected_game())
 
         if bp:
-            favs, played, patched = self._favorites(), self._last_played(), self._patches_installed_index()
+            favs, patched, play = self._favorites(), self._patches_installed_index(), self._play_index()
+            stats = {g.serial: self.meta.play_stats(g.serial, play) for g in ordered}
             self.bp.set_items([
                 bigpicture.BigPictureItem(
                     serial=g.serial, title=g.title or g.serial, region=region_for_serial(g.serial),
@@ -6999,14 +7606,17 @@ class LibraryView(QWidget):
                     cheats_installed=self._status_for(g)[0], textures_installed=self._status_for(g)[1],
                     patches_installed=g.serial.upper() in patched,
                     launchable=self._can_launch(g), favorite=g.serial in favs,
-                    last_played=played.get(g.serial, 0.0),
+                    last_played=stats[g.serial]["last"], playtime=stats[g.serial]["total"],
+                    collections=self.meta.collections_of(g.serial), added=self.meta.added.get(g.serial, 0.0),
                 ) for g in ordered
             ])
             if self._selected_serial:
                 self.bp.select_serial(self._selected_serial)
         self._update_action_states()
 
-    def _add_table_row(self, g: GameEntry, cheats: bool, textures: bool, patches: bool = False):
+    def _add_table_row(self, g: GameEntry, cheats: bool, textures: bool, patches: bool = False,
+                       stats: Optional[dict] = None):
+        stats = stats or {"total": 0, "last": 0}
         row = self.table.rowCount()
         self.table.insertRow(row)
         title = g.title or g.serial
@@ -7038,6 +7648,9 @@ class LibraryView(QWidget):
              theme.COLOR_SUCCESS if cheats else None)
         cell(self.COL_TEXTURES, "Installed" if textures else "—", "1" if textures else "0",
              theme.COLOR_SUCCESS if textures else None)
+        total, last = stats["total"], stats["last"]
+        cell(self.COL_PLAYTIME, library_meta.format_duration(total) if total else "—", f"{int(total):012d}")
+        cell(self.COL_LAST, time.strftime("%Y-%m-%d", time.localtime(last)) if last else "—", f"{int(last):012d}")
         cell(self.COL_FILE, os.path.basename(g.source_path) if g.source_path else "")
         self.table.item(row, self.COL_FILE).setToolTip(g.source_path or "")
 
@@ -7105,6 +7718,8 @@ class LibraryView(QWidget):
             self.bp.select_serial(serial)
         self._update_action_states()
         self.parent.set_status_hint(self._describe(game))
+        if hasattr(self, "details") and self.details.isVisible():
+            self.details.show_game(game)
         if game:
             self._load_cover_if_missing(game)
 
@@ -7126,6 +7741,9 @@ class LibraryView(QWidget):
             a.setEnabled(game is not None and not self._busy)
         self.act_folder.setEnabled(bool(game and game.source_path and os.path.exists(game.source_path)))
         self.act_launch.setEnabled(bool(game and self._can_launch(game)))
+        fav = bool(game and game.serial in self.meta.favorites)
+        self.act_favorite.setText("Unfavorite" if fav else "Favorite")
+        self.act_favorite.setIcon(icons.tab_icon("star" if fav else "star_outline"))
         self.act_scan.setEnabled(not self._busy)
 
     # ---- context menu ----
@@ -7141,14 +7759,121 @@ class LibraryView(QWidget):
         if not self._selected_game():
             return
         menu = QMenu(self)
+        menu.addAction(self.act_launch)
         menu.addAction(self.act_install)
+        menu.addAction(self.act_graphics)
         menu.addSeparator()
-        for a in (self.act_cheats, self.act_textures, self.act_launch, self.act_folder):
+        menu.addAction(self.act_favorite)
+        sub = self._collections_menu(menu)
+        sub.setTitle("Collections")
+        sub.setIcon(icons.tab_icon("view_grid"))
+        menu.addMenu(sub)
+        menu.addSeparator()
+        for a in (self.act_cheats, self.act_textures, self.act_folder):
             menu.addAction(a)
         menu.addSeparator()
         menu.addAction(self.act_copy_serial)
         menu.addAction(self.act_remove)
         menu.exec(view.viewport().mapToGlobal(pos))
+
+    # ---- favorites, collections, graphics, details panel ----
+    def _toggle_favorite_selected(self):
+        g = self._selected_game()
+        if not g:
+            return
+        on = self.meta.set_favorite(g.serial, g.serial not in self.meta.favorites)
+        self.parent.flash_status(f"{'Added' if on else 'Removed'} {g.title or g.serial} {'to' if on else 'from'} Favorites", 2500)
+        self._update_action_states()
+        self._after_meta_change(g.serial)
+
+    def _collections_menu(self, parent=None) -> QMenu:
+        menu = QMenu(parent or self)
+        g = self._selected_game()
+        mine = set(self.meta.collections_of(g.serial)) if g else set()
+        for name in sorted(self.meta.collections, key=str.lower):
+            a = menu.addAction(name)
+            a.setCheckable(True)
+            a.setChecked(name in mine)
+            a.setEnabled(g is not None)
+            a.toggled.connect(lambda on, n=name: self._set_in_collection(n, on))
+        if self.meta.collections:
+            menu.addSeparator()
+        new = menu.addAction(icons.tab_icon("add"), "New Collection…")
+        new.setEnabled(g is not None)
+        new.triggered.connect(self._new_collection_for_selected)
+        menu.addAction(self.act_collections)
+        return menu
+
+    def _set_in_collection(self, name: str, on: bool):
+        g = self._selected_game()
+        if not g:
+            return
+        names = set(self.meta.collections_of(g.serial))
+        (names.add if on else names.discard)(name)
+        self.meta.set_collections(g.serial, names)
+        self._after_meta_change(g.serial)
+
+    def _new_collection_for_selected(self):
+        g = self._selected_game()
+        name, ok = QInputDialog.getText(self, "New Collection", "Name:")
+        if not ok:
+            return
+        err = self.meta.create_collection(name)
+        if err:
+            QMessageBox.warning(self, "Collections", err)
+            return
+        if g:
+            name = " ".join(name.split())
+            self.meta.set_collections(g.serial, self.meta.collections_of(g.serial) + [name])
+        self._after_meta_change(g.serial if g else None)
+
+    def _manage_collections(self):
+        CollectionsDialog(self, self).exec()
+
+    def _fill_show_box(self):
+        """Built-in filters plus one entry per collection, keeping the choice."""
+        want = [(fid, label) for fid, label in self.FILTERS] + \
+               [("c:" + n, f"\u25cf {n}") for n in sorted(self.meta.collections, key=str.lower)]
+        have = [(self.show_box.itemData(i), self.show_box.itemText(i)) for i in range(self.show_box.count())]
+        if want == have:
+            return
+        current = self.show_box.currentData() or "all"
+        self.show_box.blockSignals(True)
+        self.show_box.clear()
+        for fid, label in want:
+            self.show_box.addItem(label, fid)
+        i = self.show_box.findData(current)
+        self.show_box.setCurrentIndex(i if i >= 0 else 0)
+        self.show_box.blockSignals(False)
+
+    def _on_sort_changed(self, _i):
+        if not self._ui_ready:
+            return
+        self._sort_from_box = True
+        app_settings().setValue("ui/sort", self.sort_box.currentData())
+        self._refresh_library(bp=False)
+
+    def _open_graphics(self):
+        g = self._selected_game()
+        if not g:
+            return
+        path, err = self.graphics_path(g.serial)
+        if err:
+            self._notify(err, "Graphics", warn=True)
+            return
+        dlg = GraphicsDialog(g.title or g.serial, enhancements.graphics_state(path, self.parent.settings_tab._ini_path()), self)
+        if dlg.exec() == QDialog.Accepted:
+            enhancements.set_graphics(path, dlg.form.values())
+            self.parent.flash_status(f"Saved graphics settings for {g.title or g.serial}.", 3000)
+            self.details.show_game(g)
+
+    def _toggle_details(self, on: bool):
+        if not hasattr(self, "details"):
+            return
+        self.details.setVisible(on)
+        if on:
+            self.details.show_game(self._selected_game())
+        app_settings().setValue("ui/details_panel", on)
 
     # ---- actions on the selected game ----
     def _copy_serial(self):
@@ -7188,6 +7913,7 @@ class LibraryView(QWidget):
         if serial not in self.games:
             return
         del self.games[serial]
+        self.meta.forget(serial)
         if self._selected_serial == serial:
             self._selected_serial = None
             self._select(None, source="classic")
@@ -7217,16 +7943,32 @@ class LibraryView(QWidget):
                          "Disc image not found")
             return
         try:
-            subprocess.Popen([exe, game.source_path], cwd=os.path.dirname(exe))
+            proc = subprocess.Popen([exe, game.source_path], cwd=os.path.dirname(exe))
         except Exception as e:
             self._notify(f"Couldn't start PCSX2: {e}", "Launch failed", warn=True)
             return
-        played = self._last_played()
-        played[game.serial] = time.time()
-        app_settings().setValue("library/last_played", json.dumps(played))
+        self._finish_running_game()
+        self._running = (game.serial, time.time(), proc)
+        self._play_timer.start()
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.bp.show_toast(f"Starting {game.title or game.serial}…")
         self._refresh_timer.start()
+
+    def _poll_running_game(self):
+        if self._running and self._running[2].poll() is not None:
+            self._finish_running_game()
+
+    def _finish_running_game(self):
+        """PCSX2 closed (or another game was started): log the session."""
+        if not self._running:
+            return
+        serial, started, _proc = self._running
+        self._running = None
+        self._play_timer.stop()
+        self.meta.record_session(serial, started, time.time())
+        self._refresh_timer.start()
+        if hasattr(self, "details") and serial == self._selected_serial:
+            self.details.show_game(self._selected_game())
 
     # ---- Big Picture requests ----
     def _on_bp_action(self, action: str, serial: str):
@@ -7264,6 +8006,14 @@ class LibraryView(QWidget):
             "prefs.get": lambda a: self._rpc_prefs(),
             "prefs.set": self._rpc_set_pref,
             "game.favorite": self._rpc_favorite,
+            "game.details": self._rpc_game_details,
+            "game.collections": self._rpc_game_collections,
+            "collections.list": lambda a: self._rpc_collections(),
+            "collections.create": self._rpc_collection_create,
+            "collections.rename": self._rpc_collection_rename,
+            "collections.delete": self._rpc_collection_delete,
+            "graphics.get": self._rpc_graphics_get,
+            "graphics.set": self._rpc_graphics_set,
             "app.info": lambda a: {"name": APP_NAME, "version": APP_VERSION,
                                    "games": len(self.games), "pcsx2": bool(self.parent.settings_tab.pcsx2_exe.text().strip())},
         }
@@ -7271,7 +8021,7 @@ class LibraryView(QWidget):
     # Big Picture's own preferences. Kept in the app settings (not the page's
     # localStorage, which QtWebEngine's default profile forgets on exit).
     BP_PREFS = {"sounds": True, "volume": 0.5, "motion": "full", "mode": "shelf",
-                "zoom": 1.0, "filter": "all", "clock": True}
+                "zoom": 1.0, "filter": "all", "clock": True, "sort": "title"}
 
     def _rpc_prefs(self) -> dict:
         s = app_settings()
@@ -7298,6 +8048,10 @@ class LibraryView(QWidget):
         return self._rpc_prefs()
 
     def _favorites(self) -> set:
+        return self.meta.favorites
+
+    def _favorites_from_settings(self) -> set:
+        """Favorites as older versions stored them (migrated once into meta)."""
         v = app_settings().value("library/favorites", [])
         if isinstance(v, str):
             v = [v] if v else []
@@ -7313,11 +8067,119 @@ class LibraryView(QWidget):
         serial = a.get("serial", "")
         if serial not in self.games:
             return {"error": "That game isn't in the library."}
-        favs = self._favorites()
-        on = bool(a.get("on", serial not in favs))
-        (favs.add if on else favs.discard)(serial)
-        app_settings().setValue("library/favorites", sorted(favs))
+        on = self.meta.set_favorite(serial, bool(a.get("on", serial not in self.meta.favorites)))
+        self._after_meta_change(serial)
         return {"serial": serial, "favorite": on}
+
+    def _after_meta_change(self, serial: Optional[str] = None):
+        """Favorites/collections changed: refresh what shows them (Big Picture
+        updates its own copy, so only Classic needs a rebuild)."""
+        self._refresh_timer.start()
+        if hasattr(self, "details") and serial and serial == self._selected_serial:
+            self.details.show_game(self._selected_game())
+
+    def _play_index(self) -> Dict[str, Tuple[int, int]]:
+        return library_meta.read_pcsx2_playtime(self.parent.settings_tab.user_dir.text().strip())
+
+    def play_stats(self, serial: str, index=None) -> dict:
+        return self.meta.play_stats(serial, self._play_index() if index is None else index)
+
+    # ---- game details, collections, graphics (shared by both interfaces) ----
+    def game_details(self, serial: str) -> Optional[dict]:
+        g = self.games.get(serial)
+        if not g:
+            return None
+        stats = self.play_stats(serial)
+        cheats, textures = self._status_for(g)
+        data_dir = self.parent.settings_tab.user_dir.text().strip()
+        gs = enhancements.game_settings_path(data_dir, g.serial, g.crc) if (g.crc and data_dir) else ""
+        patches_on = enhancements.read_list(gs, enhancements.PATCHES_SECTION) if gs else []
+        cheats_on = enhancements.read_list(gs, enhancements.CHEATS_SECTION) if gs else []
+        graphics = [o for o in enhancements.graphics_state(gs) if o["value"] is not None] if gs else []
+        now = time.time()
+        return {
+            "serial": g.serial, "title": g.title or g.serial, "region": region_for_serial(g.serial),
+            "crc": g.crc or "", "crcSource": g.crc_source or "",
+            "file": os.path.basename(g.source_path) if g.source_path else "",
+            "launchable": self._can_launch(g), "favorite": g.serial in self.meta.favorites,
+            "collections": self.meta.collections_of(g.serial),
+            "playtime": stats["total"], "playtimeLabel": library_meta.format_duration(stats["total"]),
+            "lastPlayed": stats["last"], "running": bool(self._running and self._running[0] == g.serial),
+            "sessions": [{"start": s, "minutes": round((e - s) / 60)} for s, e in stats["sessions"][:8]],
+            "patches": g.serial.upper() in self._patches_installed_index(), "patchesOn": patches_on,
+            "cheats": cheats, "cheatsOn": len(cheats_on), "textures": textures,
+            "graphicsOverrides": [f"{o['label']}: {next(c['label'] for c in o['choices'] if c['value'] == o['value'])}"
+                                  for o in graphics if any(c['value'] == o['value'] for c in o['choices'])],
+            "added": self.meta.added.get(g.serial, 0.0), "now": now,
+        }
+
+    def _rpc_game_details(self, a: dict) -> dict:
+        d = self.game_details(a.get("serial", ""))
+        return d if d else {"error": "That game isn't in the library."}
+
+    def _rpc_collections(self) -> dict:
+        return {"collections": [{"name": n, "count": len(v)} for n, v in sorted(self.meta.collections.items(),
+                                                                              key=lambda kv: kv[0].lower())]}
+
+    def _rpc_collection_create(self, a: dict) -> dict:
+        err = self.meta.create_collection(a.get("name", ""))
+        if err:
+            return {"error": err}
+        if a.get("serial") in self.games:
+            name = " ".join(a.get("name", "").split())
+            self.meta.set_collections(a["serial"], self.meta.collections_of(a["serial"]) + [name])
+        self._after_meta_change(a.get("serial"))
+        return self._rpc_collections()
+
+    def _rpc_collection_rename(self, a: dict) -> dict:
+        err = self.meta.rename_collection(a.get("old", ""), a.get("new", ""))
+        if err:
+            return {"error": err}
+        self._after_meta_change()
+        return self._rpc_collections()
+
+    def _rpc_collection_delete(self, a: dict) -> dict:
+        self.meta.delete_collection(a.get("name", ""))
+        self._after_meta_change()
+        return self._rpc_collections()
+
+    def _rpc_game_collections(self, a: dict) -> dict:
+        serial = a.get("serial", "")
+        if serial not in self.games:
+            return {"error": "That game isn't in the library."}
+        names = [n for n in a.get("names") or [] if n in self.meta.collections]
+        self.meta.set_collections(serial, names)
+        self._after_meta_change(serial)
+        return {"serial": serial, "collections": self.meta.collections_of(serial)}
+
+    def graphics_path(self, serial: str) -> Tuple[str, Optional[str]]:
+        """(per-game settings file, error)."""
+        g = self.games.get(serial)
+        if not g:
+            return "", "That game isn't in the library."
+        data_dir = self.parent.settings_tab.user_dir.text().strip()
+        if not data_dir or not os.path.isdir(data_dir):
+            return "", "Set PCSX2's data folder in Settings first."
+        if not g.crc:
+            return "", ("PCSX2 keeps per-game settings under the game's CRC, which isn't known yet. "
+                        "Add the game's disc image (Scan Folder) so PCTX can read it.")
+        return enhancements.game_settings_path(data_dir, g.serial, g.crc), None
+
+    def _rpc_graphics_get(self, a: dict) -> dict:
+        path, err = self.graphics_path(a.get("serial", ""))
+        if err:
+            return {"error": err}
+        return {"options": enhancements.graphics_state(path, self.parent.settings_tab._ini_path())}
+
+    def _rpc_graphics_set(self, a: dict) -> dict:
+        path, err = self.graphics_path(a.get("serial", ""))
+        if err:
+            return {"error": err}
+        try:
+            enhancements.set_graphics(path, {k: v for k, v in (a.get("values") or {}).items()})
+        except (ValueError, OSError) as e:
+            return {"error": str(e)}
+        return {"options": enhancements.graphics_state(path, self.parent.settings_tab._ini_path())}
 
     def _patches_installed_index(self) -> set:
         """Serials that have a PCSX2 patch file installed (<SERIAL>_<CRC>.pnach)."""
@@ -7578,6 +8440,7 @@ class LibraryView(QWidget):
             old = self.games.get(g.serial)
             if old is None:
                 self.games[g.serial] = g
+                self.meta.mark_added([g.serial])
                 added += 1
             else:
                 # Already known: keep the user's title, but take the disc's path and exact CRC.
@@ -7658,6 +8521,7 @@ class LibraryView(QWidget):
         serial = m.group(0).upper().replace('_', '-').replace(' ', '-')
         title = (title_text or "").strip() or bundled_lookup_title(serial) or serial
         self.games[serial] = GameEntry(serial=serial, title=title, crc=None, source_path=None)
+        self.meta.mark_added([serial])
         self._selected_serial = serial
         self._save_library()
         self._refresh_library()
@@ -7919,7 +8783,8 @@ class LibraryView(QWidget):
                + ["", "Textures:"] + [f"  {l}" for l in texture_log])
         return dict(dirs, cheats=cheats, cheat_note=cheat_note, cheats_installed=cheats_installed, cheats_foreign=foreign,
                     textures=textures, textures_installed=textures_installed, patches=patches, log=log,
-                    game_settings=gs, flags=flags, recommendation=rec, checks=checks), None
+                    game_settings=gs, flags=flags, recommendation=rec, checks=checks,
+                    graphics=enhancements.graphics_state(gs, ini) if gs else None), None
 
     def _run_task(self, fn, on_done, on_progress=None, busy=True):
         """Run `fn(progress)` on a worker thread; `on_done(result, error)` runs on
@@ -8074,6 +8939,13 @@ class LibraryView(QWidget):
         for key in sel.get("fixes") or []:
             if key in sections:
                 turn_on(key, next(l for l, _t, s, k in PCSX2_OPTIONS if k == key))
+        gfx = sel.get("graphics")
+        if gfx is not None and gs:
+            before = {o["key"]: o["value"] for o in enhancements.graphics_state(gs)}
+            changed = {k: v for k, v in gfx.items() if before.get(k) != v}
+            if changed:
+                enhancements.set_graphics(gs, changed)
+                results.append(f"Graphics: {len(changed)} setting(s) changed for this game.")
         if not results:
             results.append("Nothing to change.")
         return results
@@ -8696,6 +9568,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&View")
         m.addAction(lv.act_view_list)
         m.addAction(lv.act_view_grid)
+        m.addAction(lv.act_details)
         m.addSeparator()
         m.addAction(lv.act_zoom_in)
         m.addAction(lv.act_zoom_out)
@@ -8705,8 +9578,11 @@ class MainWindow(QMainWindow):
         m.addAction(lv.act_big_picture)
 
         m = mb.addMenu("&Tools")
-        for a in (lv.act_install, lv.act_patch_all, lv.act_launch, lv.act_folder, lv.act_remove):
+        for a in (lv.act_install, lv.act_graphics, lv.act_patch_all, lv.act_launch, lv.act_folder, lv.act_remove):
             m.addAction(a)
+        m.addSeparator()
+        m.addAction(lv.act_favorite)
+        m.addAction(lv.act_collections)
         m.addSeparator()
         cheats_act = QAction("Advanced Cheat Editor…", self)
         cheats_act.triggered.connect(self.open_advanced_cheats)
@@ -8831,6 +9707,7 @@ class MainWindow(QMainWindow):
             self.library_view.save_view_prefs()
         except Exception:
             pass
+        self.library_view._finish_running_game()
         self.library_view.bp.shutdown()
 
         # Set shutdown flags to prevent new workers

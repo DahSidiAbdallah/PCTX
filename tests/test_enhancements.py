@@ -200,3 +200,20 @@ def test_health_checks_offer_fixes_for_switched_off_options():
     ok = E.health_checks(crc=None, crc_source="", has_ini=False, ini_flags={}, cheats_installed=False, cheats_enabled=0,
                          textures_installed=False, patches_installed=False, patches_enabled=0, ws_installed=False)
     assert ok[0].id == "crc" and ok[0].level == "warn"
+
+
+def test_graphics_values_round_trip_without_touching_other_settings(tmp_path):
+    ini = tmp_path / "gamesettings" / "S_00000001.ini"
+    ini.parent.mkdir()
+    ini.write_text("[EmuCore/GS]\nhw_mipmap = true\nupscale_multiplier = 2.000000\n\n[Patches]\nEnable = X\n", encoding="utf-8")
+    state = {o["key"]: o for o in E.graphics_state(str(ini))}
+    assert state["upscale_multiplier"]["value"] == "2" and state["Renderer"]["value"] is None
+    E.set_graphics(str(ini), {"upscale_multiplier": "4", "NominalScalar": "1.5", "Renderer": None})
+    text = ini.read_text(encoding="utf-8")
+    assert "hw_mipmap = true" in text and "Enable = X" in text and "upscale_multiplier = 4" in text
+    assert E.read_values(str(ini), "Framerate") == {"NominalScalar": "1.5"}
+    try:
+        E.set_graphics(str(ini), {"AspectRatio": "nonsense"})
+        assert False, "invalid value accepted"
+    except ValueError:
+        pass

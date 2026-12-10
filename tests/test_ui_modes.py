@@ -30,6 +30,7 @@ def _shared_window(qapp, tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.setattr(main.LibraryView, "LIBRARY_STORE", str(tmp / "library.json"))
     mp.setattr(main.LibraryView, "COVER_CACHE_DIR", str(tmp / "covers"))
+    mp.setattr(main.LibraryView, "META_STORE", str(tmp / "meta.json"))
     mp.setattr(main.LibraryView, "PATCH_CACHE_DIR", str(tmp / "cache"))
     mp.setattr(main.LibraryView, "_load_cover_if_missing", lambda self, game: None)
     mp.setattr(main.LibraryView, "_prefetch_missing_covers", lambda self: None)
@@ -293,7 +294,7 @@ def test_enhancements_dialog_starts_from_the_recommendation_and_returns_a_select
 def test_enhancements_dialog_without_anything_found_still_works(window):
     dlg = main.EnhancementsDialog(main.GameEntry(serial="SLUS-1", title="X"), _options(), parent=window)
     assert dlg.selection() == {"patches": {}, "cheats": [], "cheatsOverwrite": False, "texture": -1,
-                               "texturesOverwrite": False, "remove": [], "fixes": []}
+                               "texturesOverwrite": False, "remove": [], "fixes": [], "graphics": None}
     assert not dlg.btn_rec.isEnabled()
 
 
@@ -446,3 +447,56 @@ def test_apply_installs_patches_and_switches_on_groups_and_cheats(window, tmp_pa
     assert not (data / "patches" / "SLUS-20946_C0498D24.pnach").exists()
     assert not (data / "cheats" / "C0498D24.pnach").exists()
     assert enhancements.read_list(gs, "Patches") == [] and enhancements.read_list(gs, "Cheats") == []
+
+
+# ---------------------------------------------------------------- details, collections, graphics, play time
+def test_favorites_and_collections_show_up_everywhere(window):
+    add_games(window)
+    lv = window.library_view
+    assert rpc(window, "collections.create", name="  Couch   co-op ", serial="SLUS-20001")["collections"] == [{"name": "Couch co-op", "count": 1}]
+    assert "error" in rpc(window, "collections.create", name="couch co-op")
+    lv._refresh_library()
+    item = {i.serial: i for i in lv.bp._items}["SLUS-20001"]
+    assert item.collections == ["Couch co-op"]
+    lv.show_box.setCurrentIndex(lv.show_box.findData("c:Couch co-op"))
+    assert lv.table.rowCount() == 1
+    lv.show_box.setCurrentIndex(0)
+    assert rpc(window, "collections.rename", old="Couch co-op", new="Party")["collections"][0]["name"] == "Party"
+    assert rpc(window, "game.collections", serial="SLUS-20001", names=[])["collections"] == []
+    rpc(window, "collections.delete", name="Party")
+    assert rpc(window, "collections.list")["collections"] == []
+
+
+def test_details_and_sort_use_play_time(window, tmp_path, monkeypatch):
+    add_games(window)
+    lv = window.library_view
+    data = tmp_path / "PCSX2"
+    (data / "inis").mkdir(parents=True)
+    (data / "inis" / "playtime.dat").write_text(
+        f"{'SLUS-20002':<32} {7300:<20} {1700000000:<20}\n{'SLUS-20000':<32} {60:<20} {1600000000:<20}\n",
+        encoding="utf-8")
+    monkeypatch.setattr(window.settings_tab.user_dir, "text", lambda: str(data))
+    d = rpc(window, "game.details", serial="SLUS-20002")
+    assert d["playtime"] == 7300 and d["playtimeLabel"] == "2 h 01 min" and d["lastPlayed"] == 1700000000
+    lv.sort_box.setCurrentIndex(lv.sort_box.findData("playtime"))
+    order = [lv.grid.item(i).data(Qt.UserRole) for i in range(lv.grid.count())]
+    assert order[0] == "SLUS-20002"
+    lv.sort_box.setCurrentIndex(0)
+    lv.meta.record_session("SLUS-20001", 1000.0, 1000.0 + 600)
+    assert lv.play_stats("SLUS-20001")["sessions"] == [[1000.0, 1600.0]]
+
+
+def test_graphics_rpc_writes_the_games_settings_file(window, tmp_path, monkeypatch):
+    import enhancements
+    add_games(window, 1)
+    data = tmp_path / "PCSX2"
+    data.mkdir()
+    monkeypatch.setattr(window.settings_tab.user_dir, "text", lambda: str(data))
+    r = rpc(window, "graphics.set", serial="SLUS-20000", values={"upscale_multiplier": "3", "AspectRatio": "16:9"})
+    vals = {o["key"]: o["value"] for o in r["options"]}
+    assert vals["upscale_multiplier"] == "3" and vals["AspectRatio"] == "16:9" and vals["Renderer"] is None
+    path = enhancements.game_settings_path(str(data), "SLUS-20000", "AABBCC00")
+    assert "upscale_multiplier = 3" in open(path, encoding="utf-8").read()
+    assert "error" in rpc(window, "graphics.set", serial="SLUS-20000", values={"AspectRatio": "99:1"})
+    rpc(window, "graphics.set", serial="SLUS-20000", values={"upscale_multiplier": None, "AspectRatio": None})
+    assert all(o["value"] is None for o in rpc(window, "graphics.get", serial="SLUS-20000")["options"])

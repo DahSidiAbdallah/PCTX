@@ -386,3 +386,146 @@ def recommend(patch_files: List[dict], textures: List[dict]) -> Recommendation:
             rec.summary.append(f"Texture pack: {t.get('name') or 'best match'}")
             break
     return rec
+
+
+# ---------------------------------------------------------------- per-game graphics
+# PCSX2 reads the same [EmuCore/GS] / [Framerate] keys from a game's settings
+# file as from PCSX2.ini, and a value there overrides the global one for that
+# game only (pcsx2/Pcsx2Config.cpp GSOptions::LoadSave, VMManager.cpp). A
+# missing key means "use the global setting", so choosing that removes the key.
+# Values are exactly what PCSX2 writes.
+GRAPHICS_OPTIONS = [
+    {"key": "upscale_multiplier", "section": "EmuCore/GS", "label": "Internal resolution",
+     "tip": "Renders the game at a higher resolution. Higher looks sharper and needs a faster GPU.",
+     "choices": [("1", "Native (PS2)"), ("2", "2x (~720p)"), ("3", "3x (~1080p)"), ("4", "4x (~1440p)"),
+                 ("5", "5x (~1800p)"), ("6", "6x (~4K)"), ("8", "8x (~5K)")]},
+    {"key": "Renderer", "section": "EmuCore/GS", "label": "Renderer",
+     "tip": "Which graphics API PCSX2 uses. Automatic is right for most PCs.",
+     "choices": [("-1", "Automatic"), ("14", "Vulkan"), ("15", "Direct3D 12"), ("3", "Direct3D 11"),
+                 ("12", "OpenGL"), ("13", "Software")]},
+    {"key": "AspectRatio", "section": "EmuCore/GS", "label": "Aspect ratio",
+     "tip": "16:9 needs a widescreen patch to look right; without one the picture is stretched.",
+     "choices": [("Auto 4:3/3:2", "Automatic (4:3 / 3:2)"), ("4:3", "4:3"), ("16:9", "16:9"),
+                 ("10:7", "10:7"), ("Stretch", "Stretch to window")]},
+    {"key": "FMVAspectRatioSwitch", "section": "EmuCore/GS", "label": "Video cutscene aspect ratio",
+     "tip": "Lets pre-rendered videos keep their own shape instead of the game's aspect ratio.",
+     "choices": [("Off", "Same as the game"), ("Auto 4:3/3:2", "Automatic (4:3 / 3:2)"), ("4:3", "4:3"),
+                 ("16:9", "16:9")]},
+    {"key": "deinterlace_mode", "section": "EmuCore/GS", "label": "Deinterlacing",
+     "tip": "How interlaced frames are combined. Automatic is right for most games.",
+     "choices": [("0", "Automatic"), ("1", "Off"), ("8", "Adaptive (top field first)"),
+                 ("6", "Blend (top field first)"), ("4", "Bob (top field first)"), ("2", "Weave (top field first)")]},
+    {"key": "filter", "section": "EmuCore/GS", "label": "Texture filtering",
+     "tip": "Smoothing of textures. 'As the PS2 did' is the most accurate.",
+     "choices": [("2", "As the PS2 did"), ("1", "Bilinear, everywhere"), ("3", "Bilinear, except sprites"),
+                 ("0", "Nearest (sharp pixels)")]},
+    {"key": "MaxAnisotropy", "section": "EmuCore/GS", "label": "Anisotropic filtering",
+     "tip": "Keeps textures sharp at steep angles, such as roads and floors.",
+     "choices": [("0", "Off"), ("2", "2x"), ("4", "4x"), ("8", "8x"), ("16", "16x")]},
+    {"key": "VsyncEnable", "section": "EmuCore/GS", "label": "VSync",
+     "tip": "Removes screen tearing at the cost of a little input lag.",
+     "choices": [("false", "Off"), ("true", "On")]},
+    {"key": "NominalScalar", "section": "Framerate", "label": "Speed",
+     "tip": "Game speed. 100% is normal; other values run the game faster or slower.",
+     "choices": [("0.5", "50%"), ("0.75", "75%"), ("1", "100% (normal)"), ("1.25", "125%"), ("1.5", "150%"),
+                 ("2", "200%")]},
+]
+
+
+def read_values(path: str, section: str) -> Dict[str, str]:
+    """Every key = value in one section (single values; last one wins)."""
+    out, cur = {}, None
+    for line in _read_lines(path):
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            cur = s[1:-1].strip()
+        elif cur == section and "=" in s and not s.startswith((";", "#")):
+            k, v = s.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def write_values(path: str, section: str, values: Dict[str, Optional[str]]) -> None:
+    """Set single keys in `section` (None removes the key), keeping every other
+    line of the file as it was. Atomic."""
+    lines = _read_lines(path)
+    out: List[str] = []
+    cur, found = None, False
+    pending = {k: v for k, v in values.items() if v is not None}
+
+    def emit():
+        for k, v in pending.items():
+            out.append(f"{k} = {v}")
+
+    for line in lines:
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            cur = s[1:-1].strip()
+            out.append(line)
+            if cur == section:
+                found = True
+                emit()
+            continue
+        if cur == section and "=" in s and s.split("=", 1)[0].strip() in values:
+            continue
+        out.append(line)
+    if not found and pending:
+        if out and out[-1].strip():
+            out.append("")
+        out.append(f"[{section}]")
+        emit()
+    if not lines and not pending:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".pctx-tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out).rstrip("\n") + "\n")
+    os.replace(tmp, path)
+
+
+def _norm_value(key: str, v: str) -> str:
+    """PCSX2 writes floats as '2' or '2.000000' and bools as 'true'/'1'."""
+    v = (v or "").strip()
+    try:
+        if key in ("upscale_multiplier", "NominalScalar"):
+            f = float(v)
+            return str(int(f)) if f == int(f) else str(f)
+    except ValueError:
+        pass
+    if key == "VsyncEnable":
+        return "true" if v.lower() in ("1", "true", "yes", "on") else "false"
+    return v
+
+
+def graphics_state(path: str, global_ini: str = "") -> List[dict]:
+    """The graphics options with this game's current override (None = global),
+    plus what the global PCSX2.ini setting is, for showing "Global: ...". """
+    sections = {o["section"] for o in GRAPHICS_OPTIONS}
+    game = {s: read_values(path, s) for s in sections} if path else {}
+    glob = {s: read_values(global_ini, s) for s in sections} if global_ini else {}
+    out = []
+    for o in GRAPHICS_OPTIONS:
+        raw = game.get(o["section"], {}).get(o["key"])
+        val = _norm_value(o["key"], raw) if raw is not None else None
+        g_raw = glob.get(o["section"], {}).get(o["key"])
+        g_val = _norm_value(o["key"], g_raw) if g_raw is not None else None
+        labels = dict(o["choices"])
+        out.append({"key": o["key"], "section": o["section"], "label": o["label"], "tip": o["tip"],
+                    "choices": [{"value": v, "label": l} for v, l in o["choices"]], "value": val,
+                    "globalLabel": labels.get(g_val, g_val or "PCSX2 default")})
+    return out
+
+
+def set_graphics(path: str, values: Dict[str, Optional[str]]) -> None:
+    """values: key -> one of that option's choice values, or None for 'use global'."""
+    known = {o["key"]: o for o in GRAPHICS_OPTIONS}
+    per_section: Dict[str, Dict[str, Optional[str]]] = {}
+    for k, v in values.items():
+        o = known.get(k)
+        if not o:
+            continue
+        if v is not None and v not in {c for c, _l in o["choices"]}:
+            raise ValueError(f"{v!r} isn't a valid value for {o['label']}")
+        per_section.setdefault(o["section"], {})[k] = v
+    for section, vals in per_section.items():
+        write_values(path, section, vals)
