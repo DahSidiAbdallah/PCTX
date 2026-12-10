@@ -222,7 +222,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -7303,7 +7303,8 @@ class GameDetailsPanel(QFrame):
         self.stat_play.setText(f'<span style="color:{muted}">PLAY TIME</span><br><b style="font-size:13pt">{html.escape(play)}</b>')
         self.stat_last.setText(f'<span style="color:{muted}">LAST PLAYED</span><br><b style="font-size:13pt">{html.escape(last)}</b>')
         self.btn_play.setEnabled(d["launchable"])
-        self.btn_play.setToolTip("" if d["launchable"] else "Set the PCSX2 program in Settings and add the game's disc image to play it from here.")
+        self.btn_play.setToolTip("Start this game in PCSX2" if d["launchable"] else
+                                 "This game was added by its serial number. Scan the folder its disc image is in to play it from here.")
         self.btn_fav.setText("Unfavorite" if d["favorite"] else "Favorite")
         set_icon(self.btn_fav, "star" if d["favorite"] else "star_outline")
         ok, no = theme.COLOR_SUCCESS, muted
@@ -7931,8 +7932,11 @@ class LibraryView(QWidget):
         return needle in hay
 
     def _can_launch(self, game: GameEntry) -> bool:
-        exe = self.parent.settings_tab.pcsx2_exe.text().strip()
-        return bool(exe and os.path.isfile(exe) and game.source_path and os.path.isfile(game.source_path))
+        """Play stays clickable for any game with a disc image: when PCSX2
+        isn't set, or the image's drive isn't connected, pressing it says so
+        (or opens the setup guide) instead of a greyed-out button that
+        doesn't say why."""
+        return bool(game.source_path)
 
     GRID_SRC = (240, 320)   # grid covers are stored at this size and scaled down by Qt
 
@@ -8400,10 +8404,18 @@ class LibraryView(QWidget):
             else:
                 self.parent.open_setup_wizard()
             return
-        if not game or not game.source_path or not os.path.isfile(game.source_path):
-            self._notify("This game has no disc image on disk to launch (it was added by serial). "
-                         "Scan the folder it's in, or check that the drive is connected.",
-                         "Disc image not found")
+        if not game or not game.source_path:
+            self._notify("This game was added by its serial number, so PCTX doesn't know where its disc image is. "
+                         "Use Scan Folder on the folder it's in.", "No disc image")
+            return
+        if not os.path.isfile(game.source_path):
+            drive = os.path.splitdrive(game.source_path)[0]
+            if drive and not os.path.exists(drive + os.sep):
+                self._notify(f"{game.title or game.serial} is on drive {drive}, which isn't connected right now. "
+                             "Connect it and press Play again.", "Drive not connected")
+            else:
+                self._notify(f"PCTX can't find the disc image any more:\n{game.source_path}\n\nIf you moved it, "
+                             "use Scan Folder on its new folder.", "Disc image not found")
             return
         data_dir = t.user_dir.text().strip()
         ready = pcsx2_setup.check(exe, data_dir)
@@ -10483,6 +10495,7 @@ class MainWindow(QMainWindow):
 
     def show_initial(self):
         """Show the window the way it was left: fullscreen if Big Picture."""
+        self.library_view.bp.prepare_window()
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.showFullScreen()
         else:

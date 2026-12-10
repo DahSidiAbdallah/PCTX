@@ -217,8 +217,11 @@ class BigPictureView(QWidget):
     def created(self) -> bool:
         return self._web is not None
 
-    def ensure(self) -> QWebEngineView:
+    def ensure(self, load: bool = True) -> QWebEngineView:
+        """The web view, created (and with `load`, its page loaded) on first use."""
         if self._web is not None:
+            if load and not self._loaded:
+                self._load()
             return self._web
         web = QWebEngineView(self)
         web.setContextMenuPolicy(Qt.NoContextMenu)
@@ -234,6 +237,15 @@ class BigPictureView(QWidget):
         web.loadFinished.connect(self._on_load_finished)
         self._web = web
         self._layout.addWidget(web)
+        if load:
+            self._load()
+        return web
+
+    _loaded = False
+
+    def _load(self):
+        import theme
+        self._loaded = True
         # Hand over everything the page missed while it didn't exist.
         self._pending_js = [f"window.setGames({json.dumps([i.to_json_dict() for i in self._items])});"]
         if self._current_serial:
@@ -241,11 +253,10 @@ class BigPictureView(QWidget):
         url = QUrl.fromLocalFile(os.path.join(_WEB_DIR, "bigpicture.html"))
         if theme.big_picture_variant == theme.THEME_LIGHT:
             url.setQuery("theme=light")      # so the splash is already light
-        web.setUrl(url)
+        self._web.setUrl(url)
         self._make_missing_backdrops()
         if self.hasFocus():
-            web.setFocus()
-        return web
+            self._web.setFocus()
 
     def page(self):
         return self.ensure().page()
@@ -342,9 +353,20 @@ class BigPictureView(QWidget):
         self.ensure()
         self._run("window.bpEnter && window.bpEnter();")
 
+    def prepare_window(self):
+        """Call before the main window is first shown. The web view draws
+        through the GPU, and the first such widget to appear in a window that's
+        already on screen makes Qt rebuild the whole native window -- it looks
+        like the app closing and opening again. A 1x1 GPU widget added now
+        gives the window that kind of surface from the start."""
+        from PySide6.QtQuickWidgets import QQuickWidget
+        self._surface = QQuickWidget(self)
+        self._surface.setFixedSize(1, 1)
+        self._surface.lower()
+
     def prewarm(self):
-        """Start the web engine and load the page now, while nobody is looking,
-        so switching to Big Picture later doesn't stall for a second."""
+        """Load the page now, while nobody is looking, so switching to Big
+        Picture later doesn't stall for a second."""
         self.ensure()
 
     def show_toast(self, message: str):
