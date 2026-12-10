@@ -4,7 +4,13 @@
 
 PCTX is a companion app for PCSX2. It keeps track of your PS2 games and makes it easy to add patches, cheats and HD texture packs to them, without digging through folders or renaming `.pnach` files by hand.
 
-It runs on Windows. It doesn't come with any games, BIOS files or emulator code, and it's not an official PCSX2 project.
+It runs on Windows. It doesn't come with any games, BIOS files or emulator code.
+
+## Not affiliated with PCSX2
+
+PCTX is not made by, affiliated with, or endorsed by the PCSX2 team. PCSX2 is their project and all credit for the emulator goes to them.
+
+We just always found it a hassle to install cheats, hunt down the right fixes for a specific game and keep track of which patches go where. PCTX is our way of making that easier, or at least our best try at it.
 
 ## What you can do with it
 
