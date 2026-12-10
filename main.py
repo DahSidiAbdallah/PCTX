@@ -25,7 +25,7 @@ import time
 import logging
 
 from PySide6.QtCore import (Qt, QThread, Signal, QSize, QSettings, QTimer, QCoreApplication, QPoint, QPointF, QRectF,
-                            QEventLoop, QUrl, QEvent, QPropertyAnimation, QEasingCurve)
+                            QEventLoop, QUrl, QEvent, QPropertyAnimation, QEasingCurve, QObject)
 import sys
 from PySide6.QtGui import (QIcon, QPixmap, QDragEnterEvent, QDropEvent, QAction, QActionGroup, QPainter,
                            QColor, QPen, QDesktopServices, QKeySequence, QShortcut, QPainterPath, QFont,
@@ -99,6 +99,20 @@ def set_windows_app_user_model_id():
 
 # Registry to keep running QThread-based workers alive if callers don't hold a reference
 _ACTIVE_WORKERS: list = []
+
+
+def set_icon(target, name: str):
+    """Give an action/button an icon by name and remember the name, so
+    refresh_icons() can redraw it in the right colour after a theme change."""
+    target.setProperty("pctx_icon", name)
+    target.setIcon(icons.tab_icon(name))
+
+
+def refresh_icons(root):
+    for obj in [root] + root.findChildren(QObject):
+        name = obj.property("pctx_icon") if hasattr(obj, "property") else None
+        if name and hasattr(obj, "setIcon"):
+            obj.setIcon(icons.tab_icon(name))
 
 
 def release_worker_when_done(worker: QThread, on_done) -> None:
@@ -5731,6 +5745,25 @@ class SettingsTab(QWidget):
         self.options_note.setWordWrap(True)
         ol.addWidget(self.options_note)
         layout.addWidget(opts)
+
+        look = QGroupBox("Appearance")
+        lf = QFormLayout(look)
+        self.theme_box = QComboBox()
+        for value, label in ((theme.THEME_DARK, "Dark"), (theme.THEME_LIGHT, "Light"),
+                             (theme.THEME_SYSTEM, "Same as Windows")):
+            self.theme_box.addItem(label, value)
+        self.theme_box.setCurrentIndex(max(0, self.theme_box.findData(app_settings().value("ui/theme", theme.THEME_DARK, str))))
+        self.theme_box.currentIndexChanged.connect(lambda _i: self.parent.set_classic_theme(self.theme_box.currentData()))
+        lf.addRow("Theme:", self.theme_box)
+        self.details_box = QCheckBox("Show the game details panel next to the library")
+        on = app_settings().value("ui/details_panel", True)
+        self.details_box.setChecked(on if isinstance(on, bool) else str(on).lower() in ("1", "true"))
+        self.details_box.toggled.connect(lambda on: self.parent.library_view.act_details.setChecked(on))
+        lf.addRow("", self.details_box)
+        note = QLabel("Big Picture always uses its own dark, TV-friendly look.")
+        note.setObjectName(theme.OBJ_MUTED_LABEL)
+        lf.addRow("", note)
+        layout.addWidget(look)
         layout.addStretch(1)
 
     def _row(self, *widgets):
@@ -5983,7 +6016,7 @@ class TitleBar(QWidget):
 
     def _make_button(self, icon_name, tooltip):
         b = QToolButton()
-        b.setIcon(icons.tab_icon(icon_name))
+        set_icon(b, icon_name)
         b.setToolTip(tooltip)
         b.setObjectName(theme.OBJ_TITLE_BAR_BUTTON)
         b.setFixedSize(32, 24)
@@ -5993,10 +6026,10 @@ class TitleBar(QWidget):
     def _toggle_maximize(self):
         if self._window.isMaximized():
             self._window.showNormal()
-            self.btn_max.setIcon(icons.tab_icon("maximize"))
+            set_icon(self.btn_max, "maximize")
         else:
             self._window.showMaximized()
-            self.btn_max.setIcon(icons.tab_icon("restore"))
+            set_icon(self.btn_max, "restore")
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -6178,7 +6211,6 @@ class EnhancementsDialog(QDialog):
         rec = o["recommendation"]
         rec_box = QFrame()
         rec_box.setObjectName("recommendBox")
-        rec_box.setStyleSheet("QFrame#recommendBox { background: #2b3a4a; border: 1px solid #3d5a78; border-radius: 6px; }")
         rl = QHBoxLayout(rec_box)
         rl.setContentsMargins(12, 8, 8, 8)
         rec_text = QLabel("<b>Recommended:</b> " + (html.escape("; ".join(rec.summary)) if rec.summary
@@ -6822,20 +6854,25 @@ class GameDetailsPanel(QFrame):
         stats.addStretch(1)
         lay.addLayout(stats)
 
-        self.btn_play = QPushButton(icons.tab_icon("launch"), "Play")
+        self.btn_play = QPushButton("Play")
+        set_icon(self.btn_play, "launch")
         self.btn_play.setObjectName(theme.OBJ_SUCCESS_BUTTON)
         self.btn_play.clicked.connect(self.lib._launch_in_pcsx2)
-        self.btn_enh = QPushButton(icons.tab_icon("enhance"), "Enhancements")
+        self.btn_enh = QPushButton("Enhancements")
+        set_icon(self.btn_enh, "enhance")
         self.btn_enh.clicked.connect(self.lib._sync_selected)
         row1 = QHBoxLayout()
         row1.addWidget(self.btn_play, 1)
         row1.addWidget(self.btn_enh, 1)
         lay.addLayout(row1)
-        self.btn_gfx = QPushButton(icons.tab_icon("settings"), "Graphics")
+        self.btn_gfx = QPushButton("Graphics")
+        set_icon(self.btn_gfx, "settings")
         self.btn_gfx.clicked.connect(self.lib._open_graphics)
-        self.btn_fav = QPushButton(icons.tab_icon("star_outline"), "Favorite")
+        self.btn_fav = QPushButton("Favorite")
+        set_icon(self.btn_fav, "star_outline")
         self.btn_fav.clicked.connect(self.lib._toggle_favorite_selected)
-        self.btn_col = QPushButton(icons.tab_icon("view_grid"), "Collections")
+        self.btn_col = QPushButton("Collections")
+        set_icon(self.btn_col, "view_grid")
         self.btn_col.clicked.connect(lambda: self.lib._collections_menu().exec(
             self.btn_col.mapToGlobal(self.btn_col.rect().bottomLeft())))
         row2 = QHBoxLayout()
@@ -6853,10 +6890,20 @@ class GameDetailsPanel(QFrame):
         lay.addWidget(self._section("Recent sessions", self.history))
         lay.addStretch(1)
 
+        hide_row = QHBoxLayout()
+        hide_row.addStretch(1)
+        self.btn_hide = QToolButton()
+        self.btn_hide.setAutoRaise(True)
+        self.btn_hide.setToolTip("Hide the details panel (View > Details Panel, or Ctrl+I, brings it back)")
+        set_icon(self.btn_hide, "close")
+        self.btn_hide.clicked.connect(lambda: self.lib.act_details.setChecked(False))
+        hide_row.addWidget(self.btn_hide)
+        lay.insertLayout(0, hide_row)
+
         self.empty = QLabel("Select a game to see its details.")
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setObjectName(theme.OBJ_MUTED_LABEL)
-        lay.insertWidget(0, self.empty)
+        lay.insertWidget(1, self.empty)
 
         self._fx = QGraphicsOpacityEffect(self.body)
         self._fx.setOpacity(1.0)
@@ -6921,8 +6968,10 @@ class GameDetailsPanel(QFrame):
         self.meta.setText("  ·  ".join(x for x in (d["serial"], d["region"], crc) if x))
         chips = []
         if d["favorite"]:
-            chips.append('<span style="color:#ffc83d">★ Favorite</span>')
-        chips += [f'<span style="color:#8cc8ff">● {html.escape(c)}</span>' for c in d["collections"]]
+            fav, tag = theme.CLASSIC["fav"], theme.CLASSIC["tag"]
+            chips.append(f'<span style="color:{fav}">★ Favorite</span>')
+        tag = theme.CLASSIC["tag"]
+        chips += [f'<span style="color:{tag}">● {html.escape(c)}</span>' for c in d["collections"]]
         self.tags.setText("&nbsp;&nbsp;".join(chips))
         self.tags.setVisible(bool(chips))
         muted = theme.CLASSIC["muted"]
@@ -6933,7 +6982,7 @@ class GameDetailsPanel(QFrame):
         self.btn_play.setEnabled(d["launchable"])
         self.btn_play.setToolTip("" if d["launchable"] else "Set the PCSX2 program in Settings and add the game's disc image to play it from here.")
         self.btn_fav.setText("Unfavorite" if d["favorite"] else "Favorite")
-        self.btn_fav.setIcon(icons.tab_icon("star" if d["favorite"] else "star_outline"))
+        set_icon(self.btn_fav, "star" if d["favorite"] else "star_outline")
         ok, no = theme.COLOR_SUCCESS, muted
 
         check, dash, ell = "✓", "–", "…"
@@ -7122,7 +7171,8 @@ class LibraryView(QWidget):
     # ---- actions (shared by the toolbar, the menus and context menus) ----
     def _act(self, text: str, icon: str, slot, shortcut: Optional[str] = None,
              tip: str = "", checkable: bool = False) -> QAction:
-        a = QAction(icons.tab_icon(icon), text, self)
+        a = QAction(text, self)
+        set_icon(a, icon)
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
         if tip:
@@ -7178,7 +7228,7 @@ class LibraryView(QWidget):
                                       "Add or remove the selected game from Favorites")
         self.act_collections = self._act("Manage Collections…", "view_grid", self._manage_collections, None,
                                          "Create, rename or delete collections")
-        self.act_details = self._act("Details Panel", "view_list", self._toggle_details, "Ctrl+I",
+        self.act_details = self._act("Details", "details", self._toggle_details, "Ctrl+I",
                                      "Show the selected game's details beside the library", checkable=True)
         self._selection_actions = (self.act_install, self.act_cheats, self.act_textures, self.act_graphics,
                                    self.act_favorite, self.act_folder, self.act_copy_serial, self.act_remove)
@@ -7239,6 +7289,7 @@ class LibraryView(QWidget):
 
         self.toolbar.addAction(self.act_view_list)
         self.toolbar.addAction(self.act_view_grid)
+        self.toolbar.addAction(self.act_details)
         self.zoom_slider = QSlider(Qt.Horizontal)
         self.zoom_slider.setRange(theme.GRID_COVER_MIN, theme.GRID_COVER_MAX)
         self.zoom_slider.setValue(self._grid_cover_w)
@@ -7766,7 +7817,7 @@ class LibraryView(QWidget):
         self.act_launch.setEnabled(bool(game and self._can_launch(game)))
         fav = bool(game and game.serial in self.meta.favorites)
         self.act_favorite.setText("Unfavorite" if fav else "Favorite")
-        self.act_favorite.setIcon(icons.tab_icon("star" if fav else "star_outline"))
+        set_icon(self.act_favorite, "star" if fav else "star_outline")
         self.act_scan.setEnabled(not self._busy)
 
     # ---- context menu ----
@@ -7913,6 +7964,11 @@ class LibraryView(QWidget):
         if on:
             self.details.show_game(self._selected_game())
         app_settings().setValue("ui/details_panel", on)
+        if hasattr(self.parent, "settings_tab") and hasattr(self.parent.settings_tab, "details_box"):
+            box = self.parent.settings_tab.details_box
+            box.blockSignals(True)
+            box.setChecked(on)
+            box.blockSignals(False)
 
     # ---- actions on the selected game ----
     def _copy_serial(self):
@@ -9548,6 +9604,25 @@ class MainWindow(QMainWindow):
             else:
                 self.showNormal()
 
+    def set_classic_theme(self, choice: str):
+        """Switch Classic between dark, light and Windows' setting, live."""
+        app_settings().setValue("ui/theme", choice)
+        app = QApplication.instance()
+        variant = theme.set_classic_variant(choice)
+        icons.set_theme(variant)
+        if app is not None:
+            app.setProperty("pctx_theme", None)       # force the restyle
+            theme.apply_theme(app, self.ui_mode)
+        refresh_icons(self)
+        lv = self.library_view
+        lv._icon_cache.clear()
+        lv._grid_icons.clear()
+        keep = getattr(lv, "_selected_serial", None)
+        lv._refresh_library(bp=False)
+        if keep and keep in lv.games:
+            lv._select_in_classic(keep)
+            lv._select(keep, source="classic")
+
     def toggle_ui_mode(self):
         self.set_ui_mode(theme.MODE_CLASSIC if self.ui_mode == theme.MODE_BIG_PICTURE else theme.MODE_BIG_PICTURE)
 
@@ -9772,6 +9847,8 @@ def main():
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(APP_ICON_ICO_PATH))
     migrate_legacy_settings(QSettings(*_LEGACY_SETTINGS), app_settings())
+    variant = theme.set_classic_variant(app_settings().value('ui/theme', theme.THEME_DARK, str))
+    icons.set_theme(variant)
     theme.apply_theme(app, app_settings().value('ui/mode', theme.MODE_CLASSIC, str))
     w = MainWindow()
     w.show_initial()

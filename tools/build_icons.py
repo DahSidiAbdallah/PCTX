@@ -10,12 +10,8 @@ Outputs (repo root):
     app_icon.png   512 px render of app_icon.svg (docs, non-Windows)
     logo.png       2x render of logo.svg (the README header)
 
-Why the small sizes are drawn separately: the full mark (a thin glowing X
-crossing the P's bowl, plus a second thin X below) is fine at 64 px and up but
-turns to mush at 16-48 px -- the counter of the P is swallowed and the thin
-strokes vanish into the dark badge. So 16-48 px use SMALL_SVG below: the
-same P-and-X idea with a bigger P, one heavy X, and a brighter ring so it also
-reads on a dark taskbar.
+The small sizes (16-48 px) come from tools/app_icon_small.svg: the same
+letters with heavier strokes, so they stay readable on the taskbar.
 """
 import os
 import sys
@@ -26,20 +22,8 @@ from PySide6.QtSvg import QSvgRenderer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SMALL_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#67d5ff"/><stop offset="1" stop-color="#2f6bff"/>
-    </linearGradient>
-    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#16294a"/><stop offset="1" stop-color="#0b1424"/>
-    </linearGradient>
-  </defs>
-  <rect x="26" y="26" width="460" height="460" rx="112" fill="url(#fill)" stroke="url(#ring)" stroke-width="34"/>
-  <path d="M130 96H268C346 96 396 142 396 208C396 274 346 320 268 320H208V412H130Z" fill="#ffffff"/>
-  <path d="M208 164H260C292 164 312 182 312 208C312 234 292 252 260 252H208Z" fill="#0b1424"/>
-  <path d="M296 296L424 424M424 296L296 424" stroke="#38bdf8" stroke-width="56" stroke-linecap="round"/>
-</svg>"""
+# 16-48 px use the same mark with heavier strokes so the letters stay open.
+SMALL_SVG = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_icon_small.svg"), encoding="utf-8").read()
 
 
 def render(svg_bytes: bytes, size: int) -> QImage:

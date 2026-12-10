@@ -12,6 +12,8 @@ Big Picture -- a fullscreen, controller-first layout in the spirit of Steam's
 Both are flat: no gradients, glows, or drop shadows.
 """
 
+from typing import Optional
+
 from PySide6.QtGui import QColor, QPalette
 
 MODE_CLASSIC = "classic"
@@ -22,20 +24,61 @@ COLOR_SUCCESS = "#3fb950"
 COLOR_WARNING = "#d29922"
 COLOR_DANGER = "#f85149"
 
-# --- Classic palette (PCSX2's "Dark Fusion"-style look) ---
-CLASSIC = {
-    "window": "#353535",
-    "base": "#232323",
-    "alt_base": "#2b2b2b",
-    "button": "#404040",
-    "text": "#f0f0f0",
-    "muted": "#a0a0a0",
-    "disabled": "#808080",
-    "border": "#555555",
-    "highlight": "#2a82da",
-    "chrome": "#2b2b2b",
-    "chrome_hover": "#474747",
+# --- Classic palettes: dark (PCSX2's "Dark Fusion" look) and light ---
+CLASSIC_DARK = {
+    "window": "#353535", "base": "#232323", "alt_base": "#2b2b2b", "button": "#404040",
+    "text": "#f0f0f0", "muted": "#a0a0a0", "disabled": "#808080", "border": "#555555",
+    "highlight": "#2a82da", "chrome": "#2b2b2b", "chrome_hover": "#474747",
+    "edge": "#1c1c1c", "tool_hover": "#444444", "tool_hover_border": "#4c4c4c", "tool_pressed": "#2f2f2f",
+    "tool_checked": "#2b4766", "panel": "#2c2c2c", "section": "#252525", "section_border": "#333333",
+    "btn": "#3b3b3b", "btn_border": "#4d4d4d", "btn_hover": "#464646", "btn_hover_border": "#5a5a5a",
+    "btn_pressed": "#303030", "btn_disabled": "#333333", "btn_disabled_border": "#3d3d3d",
+    "filter_bar": "#2f2f2f", "groove": "#262626", "handle": "#e8e8e8", "handle_hover": "#ffffff",
+    "item_hover": "rgba(255, 255, 255, 18)", "fav": "#ffc83d", "tag": "#8cc8ff",
+    "recommend_bg": "#2b3a4a", "recommend_border": "#3d5a78",
+    "success": "#3fb950", "warning": "#d29922", "danger": "#f85149",
 }
+CLASSIC_LIGHT = {
+    "window": "#f3f3f3", "base": "#ffffff", "alt_base": "#f7f8fa", "button": "#e9e9e9",
+    "text": "#1f2328", "muted": "#5f6670", "disabled": "#a0a4aa", "border": "#c9ccd1",
+    "highlight": "#1f6fd1", "chrome": "#e7e8ea", "chrome_hover": "#d4d6da",
+    "edge": "#d0d3d8", "tool_hover": "#e2e4e8", "tool_hover_border": "#cfd2d7", "tool_pressed": "#d6d9de",
+    "tool_checked": "#d7e6fa", "panel": "#fafafa", "section": "#ffffff", "section_border": "#e0e2e6",
+    "btn": "#ffffff", "btn_border": "#c9ccd1", "btn_hover": "#f0f2f5", "btn_hover_border": "#b9bdc4",
+    "btn_pressed": "#e4e7eb", "btn_disabled": "#f2f3f5", "btn_disabled_border": "#dcdee2",
+    "filter_bar": "#ebedf0", "groove": "#d3d6db", "handle": "#ffffff", "handle_hover": "#ffffff",
+    "item_hover": "rgba(0, 0, 0, 14)", "fav": "#b7791f", "tag": "#1f6fd1",
+    "recommend_bg": "#e8f1fd", "recommend_border": "#b5d0f3",
+    "success": "#1a7f37", "warning": "#9a6700", "danger": "#cf222e",
+}
+THEME_DARK, THEME_LIGHT, THEME_SYSTEM = "dark", "light", "system"
+# The active Classic palette. Updated in place by set_classic_variant(), so
+# code that reads theme.CLASSIC[...] always gets the current colours.
+CLASSIC = dict(CLASSIC_DARK)
+classic_variant = THEME_DARK
+
+
+def resolve_variant(choice: str) -> str:
+    """'system' follows Windows' app mode (Qt 6.5+); anything unknown is dark."""
+    if choice == THEME_SYSTEM:
+        try:
+            from PySide6.QtGui import QGuiApplication
+            from PySide6.QtCore import Qt
+            hints = QGuiApplication.styleHints()
+            return THEME_LIGHT if hints.colorScheme() == Qt.ColorScheme.Light else THEME_DARK
+        except Exception:
+            return THEME_DARK
+    return THEME_LIGHT if choice == THEME_LIGHT else THEME_DARK
+
+
+def set_classic_variant(choice: str) -> str:
+    global classic_variant, COLOR_SUCCESS, COLOR_WARNING, COLOR_DANGER
+    classic_variant = resolve_variant(choice)
+    CLASSIC.clear()
+    CLASSIC.update(CLASSIC_LIGHT if classic_variant == THEME_LIGHT else CLASSIC_DARK)
+    COLOR_SUCCESS, COLOR_WARNING, COLOR_DANGER = CLASSIC["success"], CLASSIC["warning"], CLASSIC["danger"]
+    PLACEHOLDER.update(PLACEHOLDER_LIGHT if classic_variant == THEME_LIGHT else PLACEHOLDER_DARK)
+    return classic_variant
 
 # --- Big Picture palette (dark slate + one bright accent, like Steam's) ---
 BIG_PICTURE = {
@@ -63,7 +106,9 @@ RESIZE_MARGIN = 6
 # Drawn when a game has no cover art (yet). Size is the base the art is scaled from.
 COVER_WIDTH = 200
 COVER_HEIGHT = 266
-PLACEHOLDER = {"bg": "#30343a", "line": "#4b525b", "text": "#9aa3ad"}
+PLACEHOLDER_DARK = {"bg": "#30343a", "line": "#4b525b", "text": "#9aa3ad"}
+PLACEHOLDER_LIGHT = {"bg": "#dfe3e8", "line": "#b8bec7", "text": "#6b737d"}
+PLACEHOLDER = dict(PLACEHOLDER_DARK)
 
 # Game-grid cover sizes (width; height keeps a 3:4 box-art ratio).
 GRID_COVER_MIN = 72
@@ -85,6 +130,7 @@ OBJ_TITLE_BAR_CLOSE_BUTTON = "titleBarCloseButton"
 
 
 def _status_label_qss() -> str:
+    COLOR_SUCCESS, COLOR_WARNING, COLOR_DANGER = CLASSIC["success"], CLASSIC["warning"], CLASSIC["danger"]
     return f"""
     QLabel#{OBJ_STATUS_SUCCESS} {{ color: {COLOR_SUCCESS}; font-weight: 600; }}
     QLabel#{OBJ_STATUS_WARNING} {{ color: {COLOR_WARNING}; font-weight: 600; }}
@@ -99,40 +145,41 @@ def classic_qss() -> str:
         background-color: {c['alt_base']}; color: {c['text']};
         border: 1px solid {c['border']}; padding: 3px 6px;
     }}
-    QWidget#{OBJ_APP_FRAME} {{ background-color: {c['window']}; border: 1px solid #1c1c1c; }}
-    QWidget#{OBJ_TITLE_BAR} {{ background-color: {c['chrome']}; border-bottom: 1px solid #1c1c1c; }}
+    QWidget#{OBJ_APP_FRAME} {{ background-color: {c['window']}; border: 1px solid {c['edge']}; }}
+    QWidget#{OBJ_TITLE_BAR} {{ background-color: {c['chrome']}; border-bottom: 1px solid {c['edge']}; }}
     QLabel#{OBJ_TITLE_BAR_LABEL} {{ color: {c['text']}; font-weight: 600; }}
     QMenuBar {{ background: transparent; color: {c['text']}; padding: 0px; spacing: 1px; }}
     QMenuBar::item {{ padding: 4px 9px; margin: 0px; background: transparent; border-radius: 4px; }}
     QMenuBar::item:selected, QMenuBar::item:pressed {{ background-color: {c['chrome_hover']}; }}
     QToolBar QToolButton {{ border: 1px solid transparent; border-radius: 4px; padding: 3px 6px; }}
-    QToolBar QToolButton:hover {{ background-color: #444444; border-color: #4c4c4c; }}
-    QToolBar QToolButton:pressed {{ background-color: #2f2f2f; }}
-    QToolBar QToolButton:checked {{ background-color: #2b4766; border-color: {c['highlight']}; }}
+    QToolBar QToolButton:hover {{ background-color: {c['tool_hover']}; border-color: {c['tool_hover_border']}; }}
+    QToolBar QToolButton:pressed {{ background-color: {c['tool_pressed']}; }}
+    QToolBar QToolButton:checked {{ background-color: {c['tool_checked']}; border-color: {c['highlight']}; }}
     QLineEdit {{ background-color: {c['base']}; border: 1px solid {c['border']}; border-radius: 4px; padding: 4px 7px;
         selection-background-color: {c['highlight']}; }}
     QLineEdit:focus {{ border-color: {c['highlight']}; }}
     QListWidget::item {{ border-radius: 4px; padding: 4px; }}
-    QListWidget::item:hover {{ background-color: rgba(255, 255, 255, 18); }}
+    QListWidget::item:hover {{ background-color: {c['item_hover']}; }}
     QListWidget::item:selected {{ background-color: {c['highlight']}; color: #ffffff; }}
-    QFrame#detailsPanel {{ background-color: #2c2c2c; border-left: 1px solid #1c1c1c; }}
+    QFrame#detailsPanel {{ background-color: {c['panel']}; border-left: 1px solid {c['edge']}; }}
     QFrame#detailsPanel QScrollArea, QFrame#detailsPanel QScrollArea > QWidget > QWidget {{ background: transparent; }}
-    QFrame#detailsSection {{ background-color: #252525; border: 1px solid #333333; border-radius: 6px; }}
+    QFrame#detailsSection {{ background-color: {c['section']}; border: 1px solid {c['section_border']}; border-radius: 6px; }}
     QLabel#detailsHead {{ color: {c['muted']}; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }}
-    QFrame#detailsPanel QPushButton {{ background-color: #3b3b3b; border: 1px solid #4d4d4d; border-radius: 4px;
+    QFrame#detailsPanel QPushButton {{ background-color: {c['btn']}; border: 1px solid {c['btn_border']}; border-radius: 4px;
         padding: 6px 10px; color: {c['text']}; }}
-    QFrame#detailsPanel QPushButton:hover {{ background-color: #464646; border-color: #5a5a5a; }}
-    QFrame#detailsPanel QPushButton:pressed {{ background-color: #303030; }}
-    QFrame#detailsPanel QPushButton:disabled {{ color: {c['disabled']}; background-color: #333333; border-color: #3d3d3d; }}
+    QFrame#detailsPanel QPushButton:hover {{ background-color: {c['btn_hover']}; border-color: {c['btn_hover_border']}; }}
+    QFrame#detailsPanel QPushButton:pressed {{ background-color: {c['btn_pressed']}; }}
+    QFrame#detailsPanel QPushButton:disabled {{ color: {c['disabled']}; background-color: {c['btn_disabled']}; border-color: {c['btn_disabled_border']}; }}
     QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON} {{ background-color: #2e7d32; border-color: #1b5e20; color: white; font-weight: 600; }}
     QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:hover {{ background-color: #388e3c; }}
-    QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:disabled {{ background-color: #333333; border-color: #3d3d3d; color: {c['disabled']}; }}
-    QSplitter::handle {{ background-color: #1c1c1c; }}
-    QWidget#filterBar {{ background-color: #2f2f2f; border-bottom: 1px solid #1c1c1c; }}
-    QSlider::groove:horizontal {{ height: 4px; background: #262626; border-radius: 2px; }}
+    QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:disabled {{ background-color: {c['btn_disabled']}; border-color: {c['btn_disabled_border']}; color: {c['disabled']}; }}
+    QSplitter::handle {{ background-color: {c['edge']}; }}
+    QWidget#filterBar {{ background-color: {c['filter_bar']}; border-bottom: 1px solid {c['edge']}; }}
+    QFrame#recommendBox {{ background: {c['recommend_bg']}; border: 1px solid {c['recommend_border']}; border-radius: 6px; }}
+    QSlider::groove:horizontal {{ height: 4px; background: {c['groove']}; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {c['highlight']}; border-radius: 2px; }}
-    QSlider::handle:horizontal {{ background: #e8e8e8; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-    QSlider::handle:horizontal:hover {{ background: #ffffff; }}
+    QSlider::handle:horizontal {{ background: {c['handle']}; border: 1px solid {c['border']}; width: 14px; height: 14px; margin: -6px 0; border-radius: 8px; }}
+    QSlider::handle:horizontal:hover {{ background: {c['handle_hover']}; border-color: {c['highlight']}; }}
     QToolButton#{OBJ_TITLE_BAR_BUTTON} {{ background: transparent; border: none; border-radius: 3px; }}
     QToolButton#{OBJ_TITLE_BAR_BUTTON}:hover {{ background-color: {c['chrome_hover']}; }}
     QToolButton#{OBJ_TITLE_BAR_CLOSE_BUTTON} {{ background: transparent; border: none; border-radius: 3px; }}
@@ -144,8 +191,8 @@ def classic_qss() -> str:
     }}
     QPushButton#{OBJ_SUCCESS_BUTTON}:hover {{ background-color: #388e3c; }}
     QPushButton#{OBJ_SUCCESS_BUTTON}:disabled {{ background-color: {c['button']}; color: {c['disabled']}; border-color: {c['border']}; }}
-    QToolBar {{ spacing: 4px; padding: 3px; border: none; border-bottom: 1px solid #1c1c1c; }}
-    QStatusBar {{ border-top: 1px solid #1c1c1c; }}
+    QToolBar {{ spacing: 4px; padding: 3px; border: none; border-bottom: 1px solid {c['edge']}; }}
+    QStatusBar {{ border-top: 1px solid {c['edge']}; }}
     QStatusBar::item {{ border: none; }}
     """ + _status_label_qss()
 
@@ -235,16 +282,20 @@ def palette_for(mode: str) -> QPalette:
     return p
 
 
-def apply_theme(app, mode: str) -> None:
+def apply_theme(app, mode: str, variant: Optional[str] = None) -> None:
     """Install the palette + stylesheet for `mode` application-wide, so every
     top-level dialog (not just children of the main window) picks it up.
 
     Re-applying an application stylesheet re-polishes every widget, which is
     the slowest single step of startup, so asking for the mode that's already
-    installed is a no-op."""
-    if app.property("pctx_theme") == mode:
+    installed is a no-op. `variant` ('dark' / 'light' / 'system') picks the
+    Classic palette; leave it out to keep the current one."""
+    if variant is not None:
+        set_classic_variant(variant)
+    key = f"{mode}:{classic_variant}"
+    if app.property("pctx_theme") == key:
         return
-    app.setProperty("pctx_theme", mode)
+    app.setProperty("pctx_theme", key)
     app.setStyle("Fusion")
     app.setPalette(palette_for(mode))
     app.setStyleSheet(qss_for(mode))

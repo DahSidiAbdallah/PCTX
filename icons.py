@@ -13,6 +13,13 @@ except Exception:
     qta = None
 
 _STROKE = "#c9c9cf"
+ICON_COLORS = {"dark": "#c9c9cf", "light": "#3d434b"}
+_current = {"color": _STROKE}
+
+
+def set_theme(variant: str):
+    """Icons drawn after this use the colour for the given Classic theme."""
+    _current["color"] = ICON_COLORS.get(variant, _STROKE)
 _SIZE = 22
 
 # Maps our internal icon names to Material Design Icons 6 glyph names.
@@ -47,6 +54,7 @@ _MDI_NAMES = {
     "zoom_in": "mdi6.magnify-plus-outline",
     "zoom_out": "mdi6.magnify-minus-outline",
     "big_picture": "mdi6.fullscreen",
+    "details": "mdi6.dock-right",
     "enhance": "mdi6.auto-fix",
 }
 
@@ -237,11 +245,12 @@ _FALLBACK_BUILDERS = {
 _qta_cache = {}
 
 
-def tab_icon(name: str, color: str = _STROKE) -> QIcon:
+def tab_icon(name: str, color: str = None) -> QIcon:
     """Return a QIcon for one of the known icon names (see _MDI_NAMES /
     _FALLBACK_BUILDERS). Uses qtawesome's vector icon fonts when available
     (crisp at any size); falls back to the hand-drawn QPainter icons if
     qtawesome couldn't be imported."""
+    color = color or _current["color"]
     if qta is not None:
         mdi_name = _MDI_NAMES.get(name)
         if mdi_name:
