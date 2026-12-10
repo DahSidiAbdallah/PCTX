@@ -4,6 +4,7 @@
 
 PCTX is a companion app for PCSX2. It keeps track of your PS2 games and makes it easy to add patches, cheats and HD texture packs to them, without digging through folders or renaming `.pnach` files by hand.
 
+- **A setup guide that does the work for you**: the first time you open PCTX, it finds PCSX2 and your BIOS, asks where your games are, checks your controller and offers to set every game up. Then press **Play** and your games start in PCSX2 straight from PCTX.
 - **Texture packs from MEGA and MediaFire, installed for you**: MEGA packs download and install straight from PCTX. MediaFire, which only gives files to a browser, opens in PCTX's own small download window: click MediaFire's download button and PCTX installs the pack as soon as it's done. No saving or unzipping by hand.
 
 It runs on Windows. It doesn't come with any games, BIOS files or emulator code.
