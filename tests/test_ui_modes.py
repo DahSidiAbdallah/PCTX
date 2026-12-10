@@ -357,7 +357,7 @@ def test_install_search_and_apply_run_off_the_ui_thread(window, qapp, monkeypatc
     threads = []
     window.state.pcsx2_paths = {"cheats": str(tmp_path), "textures": str(tmp_path), "patches": str(tmp_path)}
     monkeypatch.setattr(lv, "_gather_cheat_candidates", lambda g, d: (threads.append(threading.current_thread()), ([], "n/a", [], False))[1])
-    monkeypatch.setattr(lv, "_gather_texture_candidates", lambda g, d: ([], [], False))
+    monkeypatch.setattr(lv, "_gather_texture_candidates", lambda g, d, *_a: ([], [], False))
     monkeypatch.setattr(lv, "_gather_patch_candidates", lambda g, d, *a: ([], []))
     monkeypatch.setattr(lv, "_resolve_crc", lambda g, log, index=None: None)
     monkeypatch.setattr(patches_online, "load_index", lambda *a, **k: ([], None))

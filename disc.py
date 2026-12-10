@@ -184,3 +184,43 @@ def read_disc_info(path: str) -> Optional[DiscInfo]:
         return None
     finally:
         r.close()
+
+
+def ra_hash(path: str) -> Optional[str]:
+    """The RetroAchievements hash of a PS2 disc image, as rcheevos computes it
+    (rc_hash_ps2 in src/hash/rc_hash_disc.c): MD5 of the boot executable's
+    name from SYSTEM.CNF BOOT2 (without "cdrom0:\\" and ";1") followed by the
+    executable's contents, at most 64 MB of them."""
+    import hashlib
+    try:
+        r = _Reader(path)
+    except (OSError, ValueError, struct.error, zlib.error):
+        return None
+    try:
+        cnf = _find(r, "SYSTEM.CNF")
+        if not cnf or not (0 < cnf[1] <= 65536):
+            return None
+        text = r.read(cnf[0], 1)[:min(cnf[1], SECTOR - 1)].decode("latin-1")
+        m = re.search(r"BOOT2\s*=\s*(?:cdrom0:)?\\*([^\s;]+)", text)
+        if not m:
+            return None
+        exe_name = m.group(1)[:63]
+        loc = _find(r, exe_name)
+        if not loc:
+            return None
+        size = min(loc[1], 64 * 1024 * 1024)
+        md5 = hashlib.md5(exe_name.encode("latin-1"))
+        lba, left = loc[0], size
+        while left > 0:
+            n = min(left, SECTOR * 512)
+            chunk = r.read(lba, (n + SECTOR - 1) // SECTOR)[:n]
+            if not chunk:
+                break
+            md5.update(chunk)
+            lba += (n + SECTOR - 1) // SECTOR
+            left -= n
+        return md5.hexdigest()
+    except (OSError, ValueError, struct.error, zlib.error, IndexError):
+        return None
+    finally:
+        r.close()

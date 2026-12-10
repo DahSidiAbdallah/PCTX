@@ -339,7 +339,13 @@ class BigPictureView(QWidget):
 
     def enter(self):
         """Big Picture was just opened: replay the page's short intro."""
+        self.ensure()
         self._run("window.bpEnter && window.bpEnter();")
+
+    def prewarm(self):
+        """Start the web engine and load the page now, while nobody is looking,
+        so switching to Big Picture later doesn't stall for a second."""
+        self.ensure()
 
     def show_toast(self, message: str):
         self._run(f"window.showToast({json.dumps(message)});")

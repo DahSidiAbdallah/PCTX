@@ -425,11 +425,54 @@ GRAPHICS_OPTIONS = [
     {"key": "VsyncEnable", "section": "EmuCore/GS", "label": "VSync",
      "tip": "Removes screen tearing at the cost of a little input lag.",
      "choices": [("false", "Off"), ("true", "On")]},
+    {"key": "accurate_blending_unit", "section": "EmuCore/GS", "label": "Blending accuracy",
+     "tip": "How exactly PS2 transparency effects are reproduced. Higher fixes more effects and costs GPU time; "
+            "PCSX2's database recommends a level for games that need it.",
+     "choices": [("0", "Minimum"), ("1", "Basic (PCSX2 default)"), ("2", "Medium"), ("3", "High"), ("4", "Full"),
+                 ("5", "Maximum")]},
+    {"key": "texture_preloading", "section": "EmuCore/GS", "label": "Texture preloading",
+     "tip": "Uploads whole textures to the GPU at once. Full is fastest on most PCs.",
+     "choices": [("0", "None"), ("1", "Partial"), ("2", "Full (hash cache)")]},
+    {"key": "OsdShowFPS", "section": "EmuCore/GS", "label": "Show FPS",
+     "tip": "Shows the frame rate in a corner of the screen while you play.",
+     "choices": [("false", "Off"), ("true", "On")]},
     {"key": "NominalScalar", "section": "Framerate", "label": "Speed",
      "tip": "Game speed. 100% is normal; other values run the game faster or slower.",
      "choices": [("0.5", "50%"), ("0.75", "75%"), ("1", "100% (normal)"), ("1.25", "125%"), ("1.5", "150%"),
                  ("2", "200%")]},
+    # ---- emulation ([EmuCore/Speedhacks], Pcsx2Config.cpp SpeedhackOptions::LoadSave)
+    {"key": "vuThread", "section": "EmuCore/Speedhacks", "group": "Emulation", "label": "Multi-threaded VU1 (MTVU)",
+     "tip": "Runs part of the PS2's vector unit on its own CPU core. A big speed-up on 4+ core CPUs; "
+            "a few games don't work with it.",
+     "choices": [("false", "Off"), ("true", "On")]},
+    {"key": "EECycleRate", "section": "EmuCore/Speedhacks", "group": "Emulation", "label": "EE cycle rate",
+     "tip": "Over- or underclocks the PS2's main CPU. Overclocking can smooth out games that slow down on a real "
+            "PS2; underclocking helps a slow PC. Leave at 100% unless you know the game needs it.",
+     "choices": [("-3", "50% (underclock)"), ("-2", "60%"), ("-1", "75%"), ("0", "100% (normal)"),
+                 ("1", "130% (overclock)"), ("2", "180%"), ("3", "300%")]},
+    {"key": "EECycleSkip", "section": "EmuCore/Speedhacks", "group": "Emulation", "label": "EE cycle skipping",
+     "tip": "Skips CPU cycles to gain speed on a slow PC. Can make games stutter or misbehave.",
+     "choices": [("0", "Off"), ("1", "Mild"), ("2", "Moderate"), ("3", "Maximum")]},
+    {"key": "fastCDVD", "section": "EmuCore/Speedhacks", "group": "Emulation", "label": "Fast disc loading",
+     "tip": "Shortens loading times. A few games break with it, so it's off by default.",
+     "choices": [("false", "Off"), ("true", "On")]},
+    # ---- controller ([EmuCore] InputProfileName, VMManager.cpp): choices are the
+    # profiles in PCSX2's inputprofiles folder, filled in by graphics_state().
+    {"key": "InputProfileName", "section": "EmuCore", "group": "Controller", "label": "Controller profile",
+     "tip": "Which of your PCSX2 controller profiles this game uses. 'Global' uses PCSX2's own controller "
+            "settings.", "choices": []},
 ]
+BOOL_KEYS = {"VsyncEnable", "OsdShowFPS", "vuThread", "fastCDVD"}
+GROUPS = ("Graphics", "Emulation", "Controller")
+
+
+def input_profiles(data_dir: str) -> List[str]:
+    """Names of PCSX2's controller profiles (inputprofiles/<name>.ini)."""
+    d = os.path.join(data_dir, "inputprofiles") if data_dir else ""
+    try:
+        return sorted(f[:-4] for f in os.listdir(d) if f.lower().endswith(".ini"))
+    except OSError:
+        return []
 
 
 def read_values(path: str, section: str) -> Dict[str, str]:
@@ -492,27 +535,47 @@ def _norm_value(key: str, v: str) -> str:
             return str(int(f)) if f == int(f) else str(f)
     except ValueError:
         pass
-    if key == "VsyncEnable":
+    if key in BOOL_KEYS:
         return "true" if v.lower() in ("1", "true", "yes", "on") else "false"
     return v
 
 
-def graphics_state(path: str, global_ini: str = "") -> List[dict]:
-    """The graphics options with this game's current override (None = global),
-    plus what the global PCSX2.ini setting is, for showing "Global: ...". """
+def _choices(o: dict, profiles: Sequence[str]) -> List[Tuple[str, str]]:
+    if o["key"] == "InputProfileName":
+        return [(p, p) for p in profiles]
+    return list(o["choices"])
+
+
+def graphics_state(path: str, global_ini: str = "", profiles: Optional[Sequence[str]] = None) -> List[dict]:
+    """Every per-game option with this game's current override (None = global),
+    plus what the global PCSX2.ini setting is, for showing "Global: ...".
+    `profiles`: controller profile names (input_profiles()); without any, the
+    controller option is left out."""
+    if profiles is None and global_ini:
+        profiles = input_profiles(os.path.dirname(os.path.dirname(global_ini)))
+    profiles = list(profiles or [])
     sections = {o["section"] for o in GRAPHICS_OPTIONS}
     game = {s: read_values(path, s) for s in sections} if path else {}
     glob = {s: read_values(global_ini, s) for s in sections} if global_ini else {}
     out = []
     for o in GRAPHICS_OPTIONS:
+        choices = _choices(o, profiles)
         raw = game.get(o["section"], {}).get(o["key"])
         val = _norm_value(o["key"], raw) if raw is not None else None
-        g_raw = glob.get(o["section"], {}).get(o["key"])
-        g_val = _norm_value(o["key"], g_raw) if g_raw is not None else None
-        labels = dict(o["choices"])
-        out.append({"key": o["key"], "section": o["section"], "label": o["label"], "tip": o["tip"],
-                    "choices": [{"value": v, "label": l} for v, l in o["choices"]], "value": val,
-                    "globalLabel": labels.get(g_val, g_val or "PCSX2 default")})
+        if o["key"] == "InputProfileName":
+            if val and val not in profiles:
+                choices.append((val, f"{val} (missing)"))
+            if not choices:
+                continue
+            g_label = "PCSX2's controller settings"
+        else:
+            g_raw = glob.get(o["section"], {}).get(o["key"])
+            g_val = _norm_value(o["key"], g_raw) if g_raw is not None else None
+            g_label = dict(choices).get(g_val, g_val or "PCSX2 default")
+        out.append({"key": o["key"], "section": o["section"], "group": o.get("group", "Graphics"),
+                    "label": o["label"], "tip": o["tip"],
+                    "choices": [{"value": v, "label": l} for v, l in choices], "value": val,
+                    "globalLabel": g_label})
     return out
 
 
@@ -524,7 +587,7 @@ def set_graphics(path: str, values: Dict[str, Optional[str]]) -> None:
         o = known.get(k)
         if not o:
             continue
-        if v is not None and v not in {c for c, _l in o["choices"]}:
+        if v is not None and o["key"] != "InputProfileName" and v not in {c for c, _l in o["choices"]}:
             raise ValueError(f"{v!r} isn't a valid value for {o['label']}")
         per_section.setdefault(o["section"], {})[k] = v
     for section, vals in per_section.items():

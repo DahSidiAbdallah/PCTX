@@ -24,7 +24,7 @@ os.environ["PCTX_SETTINGS_FILE"] = os.path.join(_settings_dir, "settings.ini")
 # Pre-answer the first-run welcome dialog: it is modal, so a fresh settings
 # file would otherwise block any test that constructs the main window.
 with open(os.environ["PCTX_SETTINGS_FILE"], "w", encoding="utf-8") as _f:
-    _f.write("[General]\nwelcome_shown=true\nmigrated_from_legacy=true\n")
+    _f.write("[General]\nwelcome_shown=true\nsetup_done=true\nmigrated_from_legacy=true\n")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")

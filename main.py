@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtWidgets import *
 import html
 import re
+import glob
 import threading
 import json
 from dataclasses import dataclass
@@ -80,6 +81,9 @@ if IS_WINDOWS:
     HT_BOTTOMRIGHT = 17
 
 
+APP_USER_MODEL_ID = "PCTX.PatchTextureManager.2"
+
+
 def set_windows_app_user_model_id():
     """Windows groups taskbar buttons/icons by "Application User Model ID";
     a plain `python main.py` process has none set, so Explorer falls back to
@@ -91,11 +95,32 @@ def set_windows_app_user_model_id():
     if not IS_WINDOWS:
         return
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "PCTX.PatchTextureManager.2"
-        )
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except Exception:
         pass
+
+def tag_window_for_taskbar(widget):
+    """When PCTX runs from source with the Microsoft Store's Python, Windows
+    files the window under the Store's Python package and shows Python's icon,
+    whatever the process says about itself. Tagging the window itself with
+    PCTX's ID, name and icon wins over that. The packaged PCTX.exe doesn't
+    need this (and doesn't ship pywin32)."""
+    if not IS_WINDOWS or getattr(sys, "frozen", False):
+        return
+    try:
+        from win32com.propsys import propsys, pscon
+        store = propsys.SHGetPropertyStoreForWindow(int(widget.winId()), propsys.IID_IPropertyStore)
+        pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        script = os.path.abspath(sys.argv[0] or __file__)
+        for key, value in ((pscon.PKEY_AppUserModel_ID, APP_USER_MODEL_ID),
+                           (pscon.PKEY_AppUserModel_RelaunchIconResource, APP_ICON_ICO_PATH + ",0"),
+                           (pscon.PKEY_AppUserModel_RelaunchDisplayNameResource, "PCTX"),
+                           (pscon.PKEY_AppUserModel_RelaunchCommand, f'"{pythonw}" "{script}"')):
+            store.SetValue(key, propsys.PROPVARIANTType(value))
+        store.Commit()
+    except Exception as e:
+        logger.debug(f"taskbar tag skipped: {e}")
+
 
 # Registry to keep running QThread-based workers alive if callers don't hold a reference
 _ACTIVE_WORKERS: list = []
@@ -161,14 +186,22 @@ except Exception:
 # Online cheat database integration
 import cheat_online
 from cheat_online import fetch_and_cache_cheats
+import achievements
+import chd
+import controllers
 import gamehacking
+import hardware
 import mega
 import pcsx2_gameindex
+import pcsx2_setup
+import presets
+import saves
 import theme
 import icons
 import texture_upscale
 import bigpicture
 import disc
+import feature_dialogs
 import enhancements
 import library_meta
 import texture_catalog
@@ -189,8 +222,8 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.1.4"
-USER_AGENT = "PCTX/1.1"
+APP_VERSION = "1.2.0"
+USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
 # copied across once so renaming doesn't silently reset anyone's setup. The
@@ -316,6 +349,9 @@ class GameEntry:
     # Where `crc` came from: 'disc' (read from the image -- exact), or a
     # database name. Anything but 'disc' may belong to another revision.
     crc_source: Optional[str] = None
+    # RetroAchievements hash of the disc (disc.ra_hash); kept because a disc
+    # converted to CHD can't be read for it any more.
+    ra_hash: Optional[str] = None
 
 
 @dataclass
@@ -5702,7 +5738,16 @@ class SettingsTab(QWidget):
 
     # ---- UI ----
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
         layout.setContentsMargins(theme.SPACING_LG, theme.SPACING_LG, theme.SPACING_LG, theme.SPACING_LG)
         layout.setSpacing(theme.SPACING_MD)
 
@@ -5711,7 +5756,7 @@ class SettingsTab(QWidget):
         form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
 
         self.pcsx2_exe = QLineEdit()
-        self.pcsx2_exe.setPlaceholderText("Optional -- only needed to launch games from here")
+        self.pcsx2_exe.setPlaceholderText("pcsx2-qt.exe -- needed to play games from PCTX")
         self.pcsx2_exe.editingFinished.connect(self._save_pcsx2_exe)
         btn_exe = QPushButton("Browse…")
         btn_exe.clicked.connect(self._browse_exe)
@@ -5768,7 +5813,83 @@ class SettingsTab(QWidget):
         note.setObjectName(theme.OBJ_MUTED_LABEL)
         lf.addRow("", note)
         layout.addWidget(look)
+
+        st = app_settings()
+
+        def flag(key, default):
+            v = st.value(key, default)
+            return v if isinstance(v, bool) else str(v).lower() in ("1", "true")
+
+        play = QGroupBox("Playing")
+        pf = QVBoxLayout(play)
+        self.opt_fullscreen = QCheckBox("Start games in fullscreen")
+        self.opt_batch = QCheckBox("Close PCSX2 when the game is closed")
+        self.opt_batch.setToolTip("PCSX2 quits when you stop the game, and you're back in PCTX.")
+        self.opt_backup = QCheckBox("Back up my saves each time a game starts")
+        self.opt_backup.setToolTip("Copies the memory cards PCSX2 uses and that game's save states. "
+                                   f"The newest {saves.KEEP} backups of each game are kept (Tools > Save Backups).")
+        for cb, key, default in ((self.opt_fullscreen, "play/fullscreen", False), (self.opt_batch, "play/batch", True),
+                                 (self.opt_backup, "play/backup_saves", True)):
+            cb.setChecked(flag(key, default))
+            cb.toggled.connect(lambda on, k=key: app_settings().setValue(k, on))
+            pf.addWidget(cb)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("When a scan finds new games:"))
+        self.new_games_box = QComboBox()
+        for value, label in (("ask", "Offer to set them up"), ("auto", "Set them up automatically"),
+                             ("off", "Do nothing")):
+            self.new_games_box.addItem(label, value)
+        self.new_games_box.setCurrentIndex(max(0, self.new_games_box.findData(st.value("library/new_games", "ask", str))))
+        self.new_games_box.currentIndexChanged.connect(
+            lambda _i: app_settings().setValue("library/new_games", self.new_games_box.currentData()))
+        row.addWidget(self.new_games_box)
+        row.addStretch(1)
+        pf.addLayout(row)
+        layout.addWidget(play)
+
+        extra = QGroupBox("RetroAchievements and CHD")
+        ef = QFormLayout(extra)
+        ef.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        self.ra_user = QLineEdit(st.value("ra/user", "", str))
+        self.ra_user.setPlaceholderText("Your RetroAchievements username")
+        self.ra_key = QLineEdit(st.value("ra/key", "", str))
+        self.ra_key.setEchoMode(QLineEdit.Password)
+        self.ra_key.setPlaceholderText("Web API key, from retroachievements.org > Settings > Keys")
+        for w, key in ((self.ra_user, "ra/user"), (self.ra_key, "ra/key")):
+            w.editingFinished.connect(lambda w=w, k=key: (app_settings().setValue(k, w.text().strip()),
+                                                         self.parent.library_view.achievements_changed()))
+        get_key = QPushButton("Get my key")
+        get_key.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://retroachievements.org/settings")))
+        ef.addRow("Username:", self.ra_user)
+        ef.addRow("Web API key:", self._row(self.ra_key, get_key))
+        ra_note = QLabel("Shows each game's achievements and your progress on its page. To earn them while you play, "
+                         "sign in under Settings > Achievements in PCSX2 too.")
+        ra_note.setWordWrap(True)
+        ra_note.setObjectName(theme.OBJ_MUTED_LABEL)
+        ef.addRow("", ra_note)
+        self.chdman = QLineEdit(st.value("tools/chdman", "", str))
+        self.chdman.setPlaceholderText(chd.find_chdman() or "chdman.exe, from MAME (only needed to shrink disc images)")
+        self.chdman.editingFinished.connect(lambda: app_settings().setValue("tools/chdman", self.chdman.text().strip()))
+        btn_chd = QPushButton("Browse…")
+        btn_chd.clicked.connect(self._browse_chdman)
+        btn_get = QPushButton("Get chdman")
+        btn_get.setToolTip("chdman comes with MAME: download MAME from its official site and take chdman.exe out of it.")
+        btn_get.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(chd.CHDMAN_PAGE)))
+        ef.addRow("chdman:", self._row(self.chdman, btn_chd, btn_get))
+        layout.addWidget(extra)
         layout.addStretch(1)
+
+    def _browse_chdman(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Select chdman.exe", os.path.expanduser("~"), "chdman (chdman.exe);;Programs (*.exe)")
+        if p:
+            self.chdman.setText(p)
+            app_settings().setValue("tools/chdman", p)
+
+    def chdman_path(self) -> Optional[str]:
+        return chd.find_chdman([self.chdman.text().strip(), os.path.dirname(self.pcsx2_exe.text().strip())])
+
+    def ra_credentials(self) -> Tuple[str, str]:
+        return self.ra_user.text().strip(), self.ra_key.text().strip()
 
     def _row(self, *widgets):
         """A line edit followed by its buttons: the edit takes the spare width."""
@@ -5889,6 +6010,11 @@ class SettingsTab(QWidget):
     def _load_settings(self):
         s = app_settings()
         exe = s.value('paths/pcsx2_exe', '', str)
+        if not exe or not os.path.isfile(exe):
+            found = pcsx2_setup.find_pcsx2()
+            if found:
+                exe = found[0]
+                s.setValue('paths/pcsx2_exe', exe)
         if exe:
             self.pcsx2_exe.setText(exe)
         saved_dir = s.value('paths/user_dir', '', str)
@@ -6167,8 +6293,11 @@ class GameScanWorker(QThread):
 
 
 def _entry_to_dict(g: GameEntry) -> dict:
-    return {"serial": g.serial, "title": g.title, "crc": g.crc, "source_path": g.source_path,
-            "crc_source": g.crc_source}
+    d = {"serial": g.serial, "title": g.title, "crc": g.crc, "source_path": g.source_path,
+         "crc_source": g.crc_source}
+    if g.ra_hash:
+        d["ra_hash"] = g.ra_hash
+    return d
 
 
 def _dict_to_entry(d: dict) -> GameEntry:
@@ -6178,6 +6307,7 @@ def _dict_to_entry(d: dict) -> GameEntry:
         crc=d.get('crc'),
         source_path=d.get('source_path'),
         crc_source=d.get('crc_source') or (None if not d.get('crc') else 'database'),
+        ra_hash=d.get('ra_hash'),
     )
 
 
@@ -7019,7 +7149,7 @@ class GameDetailsPanel(QFrame):
         row1.addWidget(self.btn_play, 1)
         row1.addWidget(self.btn_enh, 1)
         lay.addLayout(row1)
-        self.btn_gfx = QPushButton("Graphics")
+        self.btn_gfx = QPushButton("Game Settings")
         set_icon(self.btn_gfx, "settings")
         self.btn_gfx.clicked.connect(self.lib._open_graphics)
         self.btn_fav = QPushButton("Favorite")
@@ -7044,6 +7174,12 @@ class GameDetailsPanel(QFrame):
         self.compat.setToolTip("From PCSX2's own game database. PCSX2 applies these fixes by itself; "
                                "you don't need to set anything.")
         lay.addWidget(self._section("PCSX2 compatibility", self.compat))
+        self.ach = QLabel()
+        self.ach.setTextFormat(Qt.RichText)
+        self.ach.setWordWrap(True)
+        self.ach.setOpenExternalLinks(False)
+        self.ach.linkActivated.connect(self._ach_link)
+        lay.addWidget(self._section("Achievements", self.ach))
         self.history = QLabel()
         self.history.setTextFormat(Qt.RichText)
         self.history.setWordWrap(True)
@@ -7087,6 +7223,33 @@ class GameDetailsPanel(QFrame):
         l.addWidget(content)
         return box
 
+    def _ach_link(self, href: str):
+        if href == "settings":
+            self.lib.parent.open_settings_dialog()
+        else:
+            QDesktopServices.openUrl(QUrl(href))
+
+    def show_achievements(self, res: object):
+        muted, ok = theme.CLASSIC["muted"], theme.COLOR_SUCCESS
+        if not isinstance(res, dict):
+            return
+        if res.get("error"):
+            self.ach.setText(f'<span style="color:{muted}">{html.escape(res["error"])}</span>')
+            return
+        if res.get("none"):
+            self.ach.setText(f'<span style="color:{muted}">RetroAchievements has no set for this exact disc.</span>')
+            return
+        rows = []
+        for a in res["achievements"][:6]:
+            mark = f'<span style="color:{ok}">✓</span>' if a["earned"] else f'<span style="color:{muted}">○</span>'
+            rows.append(f'<div>{mark}&nbsp; {html.escape(a["title"])} <span style="color:{muted}">· {a["points"]}</span></div>')
+        more = res["total"] - min(6, res["total"])
+        self.ach.setText(
+            f'<b>{res["earned"]} of {res["total"]}</b> earned <span style="color:{muted}">· '
+            f'{res["pointsEarned"]} of {res["points"]} points</span>' + "".join(rows)
+            + f'<div><a href="{html.escape(res["url"])}">'
+            + (f'See all {res["total"]} on RetroAchievements' if more else "Open on RetroAchievements") + '</a></div>')
+
     def _rounded_cover(self, game: 'GameEntry') -> QPixmap:
         w = min(240, self.width() - 40) if self.width() > 100 else 240
         h = int(w * 4 / 3)
@@ -7111,7 +7274,7 @@ class GameDetailsPanel(QFrame):
         self.empty.setVisible(not has)
         for w in (self.cover, self.title, self.meta, self.tags, self.btn_play, self.btn_enh, self.btn_gfx,
                   self.btn_fav, self.btn_col, self.stat_play, self.stat_last, self.status.parentWidget(),
-                  self.history.parentWidget(), self.compat.parentWidget()):
+                  self.history.parentWidget(), self.compat.parentWidget(), self.ach.parentWidget()):
             w.setVisible(has)
         if not has:
             self._shown = None
@@ -7163,6 +7326,16 @@ class GameDetailsPanel(QFrame):
         self.compat.parentWidget().setVisible(d["pcsx2"] is not None)
         if d["pcsx2"]:
             self.compat.setText(compat_html(d["pcsx2"], muted))
+        user, key = self.lib.parent.settings_tab.ra_credentials()
+        cached = getattr(self.lib, "_ach_cache", {}).get(game.serial)
+        if not (user and key):
+            self.ach.setText(f'<span style="color:{muted}">See this game\'s achievements and your progress: '
+                             f'<a href="settings">connect RetroAchievements</a>.</span>')
+        elif cached is not None:
+            self.show_achievements(cached)
+        else:
+            self.ach.setText(f'<span style="color:{muted}">Looking up achievements…</span>')
+            self.lib.request_achievements(game)
         if d["sessions"]:
             self.history.setText("".join(
                 f'<div>{time.strftime("%b %d, %Y", time.localtime(s["start"]))}'
@@ -7272,7 +7445,8 @@ class LibraryView(QWidget):
     LIBRARY_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_library.json")
     META_STORE = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_meta.json")
     COVER_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".pcsx2_manager_thumbs")
-    gameindex_ready = Signal()     # PCSX2's game database finished loading (from any thread)
+    gameindex_ready = Signal()
+    achievements_ready = Signal(str, object)     # PCSX2's game database finished loading (from any thread)
 
     (COL_COVER, COL_TITLE, COL_SERIAL, COL_REGION, COL_CRC, COL_PATCHES, COL_CHEATS, COL_TEXTURES,
      COL_PLAYTIME, COL_LAST, COL_FILE) = range(11)
@@ -7322,6 +7496,9 @@ class LibraryView(QWidget):
         self.meta.migrate(self._favorites_from_settings(), self._last_played())
         # PCSX2's per-game compatibility data, shown on game pages.
         self.gameindex_ready.connect(self._on_gameindex_ready)
+        self.achievements_ready.connect(self._on_achievements_ready, Qt.QueuedConnection)
+        self._ach_cache: Dict[str, object] = {}
+        self._ach_pending: set = set()
         pcsx2_gameindex.load_async(self.PATCH_CACHE_DIR, USER_AGENT, self.gameindex_ready.emit)
         self._running: Optional[Tuple[str, float, Any]] = None   # (serial, started, Popen) while PCSX2 runs
         self._play_timer = QTimer(self)
@@ -7362,11 +7539,20 @@ class LibraryView(QWidget):
         self.act_patch_all = self._act("Apply Recommended Patches to All Games…", "enhance", self._patch_all_games, None,
                                        "Install and switch on the widescreen, no-interlacing and fix patches PCSX2 "
                                        "publishes for every game in the library")
+        self.act_setup_all = self._act("Set Up All Games…", "enhance", lambda: self.open_library_setup(), None,
+                                       "Patches, texture packs, cheats and settings for this PC for every game, "
+                                       "reviewed before anything is installed")
+        self.act_updates = self._act("Check for Updates…", "download", self.open_updates, None,
+                                     "Newer patches, cheats and texture packs for what's installed")
+        self.act_backups = self._act("Save Backups…", "folder", self.open_save_backups, None,
+                                     "Back up or restore the selected game's saves")
+        self.act_chd = self._act("Shrink Disc Images (CHD)…", "folder", self.open_chd, None,
+                                 "Convert disc images to CHD, which PCSX2 plays directly and takes less space")
         self.act_cheats = self._act("Cheat Editor", "cheats", self._open_in_cheats, None,
                                     "Open the selected game in the cheat editor")
         self.act_textures = self._act("Texture Manager", "textures", self._open_in_textures, None,
                                       "Open the texture pack manager")
-        self.act_launch = self._act("Launch in PCSX2", "launch", self._launch_in_pcsx2, "Ctrl+L",
+        self.act_launch = self._act("Play", "launch", self._launch_in_pcsx2, "Ctrl+L",
                                     "Start the selected game in PCSX2")
         self.act_folder = self._act("Open Disc Folder", "folder", self._open_game_folder, None,
                                     "Show the disc image in Explorer")
@@ -7389,7 +7575,7 @@ class LibraryView(QWidget):
                                          "Fullscreen, controller-friendly interface")
         self.act_settings = self._act("Settings…", "settings", self.parent.open_settings_dialog, "Ctrl+,",
                                       "PCSX2 folders and options")
-        self.act_graphics = self._act("Graphics…", "settings", self._open_graphics, "Ctrl+G",
+        self.act_graphics = self._act("Game Settings…", "settings", self._open_graphics, "Ctrl+G",
                                       "Per-game graphics settings (resolution, aspect ratio, filtering…)")
         self.act_favorite = self._act("Favorite", "star", self._toggle_favorite_selected, "Ctrl+D",
                                       "Add or remove the selected game from Favorites")
@@ -7421,7 +7607,9 @@ class LibraryView(QWidget):
         for a in (self.act_scan, self.act_add):
             self.toolbar.addAction(a)
         self.toolbar.addSeparator()
-        for a in (self.act_install, self.act_cheats, self.act_textures, self.act_launch):
+        self.toolbar.addAction(self.act_launch)
+        self.toolbar.addSeparator()
+        for a in (self.act_install, self.act_cheats, self.act_textures):
             self.toolbar.addAction(a)
 
         spacer = QWidget()
@@ -8003,6 +8191,7 @@ class LibraryView(QWidget):
         menu.addAction(self.act_launch)
         menu.addAction(self.act_install)
         menu.addAction(self.act_graphics)
+        menu.addAction(self.act_backups)
         menu.addSeparator()
         menu.addAction(self.act_favorite)
         sub = self._collections_menu(menu)
@@ -8118,10 +8307,16 @@ class LibraryView(QWidget):
         if err:
             self._notify(err, "Graphics", warn=True)
             return
-        dlg = GraphicsDialog(g.title or g.serial, enhancements.graphics_state(path, self.parent.settings_tab._ini_path()), self)
+        ini = self.parent.settings_tab._ini_path()
+        enabled = enhancements.read_list(path, enhancements.PATCHES_SECTION)
+        ws = any("widescreen" in n.lower() for n in enabled) or (
+            bool(ini_get_bool(ini, "EnableWideScreenPatches", "EmuCore")) and bool(
+                glob.glob(os.path.join(self.parent.state.pcsx2_paths.get("patches", ""), f"{g.serial}_*.pnach"))))
+        dlg = feature_dialogs.GameSettingsDialog(self, g, enhancements.graphics_state(path, ini),
+                                                 self.parent.settings_tab.user_dir.text().strip(), ws, self)
         if dlg.exec() == QDialog.Accepted:
-            enhancements.set_graphics(path, dlg.form.values())
-            self.parent.flash_status(f"Saved graphics settings for {g.title or g.serial}.", 3000)
+            enhancements.set_graphics(path, dlg.values())
+            self.parent.flash_status(f"Saved settings for {g.title or g.serial}.", 3000)
             self.details.show_game(g)
 
     def _toggle_details(self, on: bool):
@@ -8196,16 +8391,33 @@ class LibraryView(QWidget):
 
     def _launch_in_pcsx2(self):
         game = self._selected_game()
-        exe = self.parent.settings_tab.pcsx2_exe.text().strip()
+        t = self.parent.settings_tab
+        exe = t.pcsx2_exe.text().strip()
         if not exe or not os.path.isfile(exe):
-            self._notify("Set the path to the PCSX2 program in Settings first.", "PCSX2 not set")
+            if self.ui_mode == theme.MODE_BIG_PICTURE:
+                self._notify("PCSX2 isn't set up yet. Choose the PCSX2 program under Settings > PCSX2.",
+                             "PCSX2 not set")
+            else:
+                self.parent.open_setup_wizard()
             return
         if not game or not game.source_path or not os.path.isfile(game.source_path):
-            self._notify("This game has no disc image on disk to launch (it was added by serial).",
+            self._notify("This game has no disc image on disk to launch (it was added by serial). "
+                         "Scan the folder it's in, or check that the drive is connected.",
                          "Disc image not found")
             return
+        data_dir = t.user_dir.text().strip()
+        ready = pcsx2_setup.check(exe, data_dir)
+        if not ready.bios and data_dir and os.path.isdir(data_dir):
+            self._notify(ready.problems[-1], "PCSX2 needs a BIOS", warn=True)
+            return
+        if t.opt_backup.isChecked() and data_dir:
+            # Copying runs alongside PCSX2's start-up; PCSX2 only reads the cards then.
+            threading.Thread(target=self._backup_saves, args=(game, data_dir, "Before playing"),
+                             daemon=True).start()
+        cmd = pcsx2_setup.launch_command(exe, game.source_path, fullscreen=t.opt_fullscreen.isChecked(),
+                                         batch=t.opt_batch.isChecked())
         try:
-            proc = subprocess.Popen([exe, game.source_path], cwd=os.path.dirname(exe))
+            proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe))
         except Exception as e:
             self._notify(f"Couldn't start PCSX2: {e}", "Launch failed", warn=True)
             return
@@ -8215,6 +8427,13 @@ class LibraryView(QWidget):
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.bp.show_toast(f"Starting {game.title or game.serial}…")
         self._refresh_timer.start()
+
+    def _backup_saves(self, game: GameEntry, data_dir: str, reason: str):
+        try:
+            saves.backup(os.path.join(self.DATA_ROOT, "save_backups"), data_dir, game.serial,
+                         game.title or game.serial, reason=reason)
+        except Exception as e:
+            logger.warning(f"[saves] backup for {game.serial} failed: {e}")
 
     def _poll_running_game(self):
         if self._running and self._running[2].poll() is not None:
@@ -8710,12 +8929,14 @@ class LibraryView(QWidget):
         self.parent.hide_progress()
         self._set_busy(False)
         added = 0
+        new_serials = []
         for g in entries:
             old = self.games.get(g.serial)
             if old is None:
                 self.games[g.serial] = g
                 self.meta.mark_added([g.serial])
                 added += 1
+                new_serials.append(g.serial)
             else:
                 # Already known: keep the user's title, but take the disc's path and exact CRC.
                 old.source_path = old.source_path or g.source_path
@@ -8733,8 +8954,14 @@ class LibraryView(QWidget):
                    f"didn't work for .bin/.chd/.cso -- only plain .iso is supported for that).")
         else:
             msg = f"Found {total_files} disc image(s) in that folder, added {added} new to your library."
-        self._notify(msg, "Scan Complete")
+        then, self._after_scan = getattr(self, "_after_scan", None), None
+        if then is None:
+            self._notify(msg, "Scan Complete")
         self._prefetch_missing_covers()
+        if then is not None:
+            then(new_serials)
+        elif new_serials:
+            self._new_games_found(new_serials)
 
     # ---- bulk cover prefetch (matches PCSX2's own "fetch all covers" behavior) ----
     def _prefetch_missing_covers(self):
@@ -8916,7 +9143,7 @@ class LibraryView(QWidget):
 
     TEXTURE_SEARCH_LIMIT = 5     # best unverified hits checked for a real downloadable archive
 
-    def _gather_texture_candidates(self, game: GameEntry, textures_dir: str):
+    def _gather_texture_candidates(self, game: GameEntry, textures_dir: str, online_search: bool = True):
         """Texture packs for the game: the curated manifest, then GitHub and the
         Internet Archive searched with several spellings of the title, every
         hit scored for how well it matches this game, obvious mismatches
@@ -8965,6 +9192,8 @@ class LibraryView(QWidget):
 
         if any(not c.get('manual_url') for c in found):
             log.append("Online search: skipped, a listed pack is already available.")
+        elif not online_search:
+            log.append("Online search: skipped (quick check).")
         elif requests is None:
             log.append("Online search: skipped (requests isn't installed).")
         else:
@@ -9024,7 +9253,7 @@ class LibraryView(QWidget):
                 "patches_dir": paths.get('patches', ''), "data_dir": t.user_dir.text().strip(),
                 "ini": t._ini_path()}, None
 
-    def _gather_install_options(self, game: GameEntry, dirs: Optional[dict] = None):
+    def _gather_install_options(self, game: GameEntry, dirs: Optional[dict] = None, online_search: bool = True):
         """Everything about this game's enhancements -- what's available, what's
         installed, what's switched on in PCSX2, what we recommend and what's in
         the way -- without changing anything. Returns (options, None) or
@@ -9037,7 +9266,8 @@ class LibraryView(QWidget):
         index, idx_err = patches_online.load_index(self.PATCH_CACHE_DIR)
         self._resolve_crc(game, log, index)
         cheats, cheat_note, cheat_log, cheats_installed = self._gather_cheat_candidates(game, dirs["cheats_dir"])
-        textures, texture_log, textures_installed = self._gather_texture_candidates(game, dirs["textures_dir"])
+        textures, texture_log, textures_installed = self._gather_texture_candidates(game, dirs["textures_dir"],
+                                                                                    online_search)
         patches, patch_log = self._gather_patch_candidates(game, dirs["patches_dir"], index, idx_err)
 
         ini = dirs.get("ini") or ""
@@ -9183,7 +9413,7 @@ class LibraryView(QWidget):
             if gs:
                 enhancements.set_enabled(gs, enhancements.CHEATS_SECTION, [], cheat_names)
             results.append("Cheats: removed.")
-        elif cheats and (picked or o["cheats_installed"]):
+        elif cheats and (picked or o["cheats_installed"] or sel.get("cheatsInstall")):
             if not game.crc:
                 results.append("Cheats: can't be installed without the game's CRC -- add its disc image first.")
             else:
@@ -9471,7 +9701,11 @@ class LibraryView(QWidget):
                         f"the Texture Manager.")
             local_archive = partial[:-len('.part')] + ext
             os.replace(partial, local_archive)
-            line = self._install_texture_archive(game, textures_dir, display_name, local_archive, source_label, progress)
+            line = self._install_texture_archive(game, textures_dir, display_name, local_archive, source_label, progress,
+                                                 record={"name": display_name, "url": download_url,
+                                                         "catalog_key": entry.get("catalog_key", ""),
+                                                         "entry": {k: v for k, v in entry.items()
+                                                                   if isinstance(v, (str, int, float, bool))}})
             if line.startswith("Textures: installed") and not entry.get('verified', True):
                 followups.append(("offer_source", game.serial, entry, download_url))
             return line
@@ -9480,7 +9714,8 @@ class LibraryView(QWidget):
             return f"Textures: error -- {e}"
 
     def _install_texture_archive(self, game: GameEntry, textures_dir: str, display_name: str,
-                                 local_archive: str, source_label: str, progress=None) -> str:
+                                 local_archive: str, source_label: str, progress=None,
+                                 record: Optional[dict] = None) -> str:
         """Unpack a downloaded pack into the folder PCSX2 loads it from, then
         delete the download. Runs on a worker thread."""
         progress = progress or (lambda _t: None)
@@ -9502,12 +9737,362 @@ class LibraryView(QWidget):
                 pass
 
             if installed:
+                self._record_pack(game.serial, record or {"name": display_name})
                 return f"Textures: installed '{display_name}' from {source_label}."
             msg = failures[0][2] if failures else "install failed"
             return f"Textures: found a pack but install failed -- {msg}"
         except Exception as e:
             logger.error(f"[LibraryView] Textures install failed for {game.serial}: {e}")
             return f"Textures: error -- {e}"
+
+    # ---- windows for the library as a whole ----
+    def open_library_setup(self, serials: Optional[List[str]] = None, title: str = "Set up my games", profile: str = ""):
+        if self._busy:
+            self.parent.flash_status("PCTX is busy; try again in a moment.", 4000)
+            return
+        _d, err = self._install_dirs()
+        if err:
+            self._notify(err, "PCSX2 folder not set", warn=True)
+            return
+        dlg = feature_dialogs.LibrarySetupDialog(self, serials or sorted(self.games, key=lambda s: (self.games[s].title or s).lower()),
+                                                 title=title, profile=profile)
+        dlg.exec()
+        self.details.show_game(self._selected_game())
+
+    def open_updates(self):
+        _d, err = self._install_dirs()
+        if err:
+            self._notify(err, "PCSX2 folder not set", warn=True)
+            return
+        feature_dialogs.UpdatesDialog(self).exec()
+        app_settings().setValue("updates/last_check", time.time())
+
+    def open_save_backups(self):
+        g = self._selected_game()
+        if not g:
+            self._notify("Select a game first.", "Save Backups")
+            return
+        if not self.parent.settings_tab.user_dir.text().strip():
+            self._notify("Set PCSX2's data folder in Settings first.", "Save Backups", warn=True)
+            return
+        feature_dialogs.SaveBackupsDialog(self, g).exec()
+
+    def open_chd(self):
+        feature_dialogs.ChdDialog(self).exec()
+
+    def _new_games_found(self, serials: List[str]):
+        """A scan added games: offer to set them up, or just do it."""
+        mode = app_settings().value("library/new_games", "ask", str)
+        if mode == "off" or not serials or self._install_dirs()[1]:
+            return
+        names = [self.games[s].title or s for s in serials if s in self.games]
+        if mode == "auto":
+            opts = {"patches": True, "textures": False, "cheats": False, "settings": True,
+                    "preset": presets.BALANCED, "tier": self.setup_context().get("tier", "mid"), "profile": ""}
+
+            def work(progress):
+                return self.apply_library_setup(self.plan_library_setup(serials, opts, progress), opts, progress)
+            self.parent.show_progress(0, 0, f"Setting up {len(serials)} new game(s)…")
+            self._run_task(work, lambda lines, err: (self.parent.hide_progress(), self._report(
+                [f"Set up {len(serials)} new game(s)." if lines else f"Setting up new games failed: {err}"])),
+                lambda t: self.parent.show_progress(0, 0, t.partition("|")[2] or t), busy=False)
+            return
+        if self.ui_mode == theme.MODE_BIG_PICTURE:
+            self.bp.show_toast(f"{len(serials)} new game(s) added. Set them up from Enhancements, or from "
+                               "Tools > Set Up All Games in the desktop window.")
+            return
+        listed = ", ".join(names[:5]) + ("…" if len(names) > 5 else "")
+        if QMessageBox.question(self, "New games", f"{len(serials)} new game(s): {listed}.\n\nSet them up now? You'll "
+                                "see what PCTX would install first.", QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.Yes) == QMessageBox.Yes:
+            self.open_library_setup(serials, title=f"Set up {len(serials)} new game(s)")
+
+    def check_updates_quietly(self):
+        """Once a week, in the background: say so if updates are waiting."""
+        last = float(app_settings().value("updates/last_check", 0) or 0)
+        if time.time() - last < 7 * 24 * 3600 or self._install_dirs()[1] or not self.games:
+            return
+        app_settings().setValue("updates/last_check", time.time())
+
+        def done(items, _err):
+            if items:
+                n = len({i["serial"] for i in items})
+                self.parent.flash_status(f"Updates are available for {n} game(s): Tools > Check for Updates.", 30000)
+        self._run_task(self.check_updates, done, busy=False)
+
+    # ---- whole-library setup, update checks, presets (worker-thread parts) ----
+    def setup_context(self) -> dict:
+        """What every game's setup shares: this PC's graphics tier and the
+        controller profile to suggest. UI thread; quick."""
+        t = self.parent.settings_tab
+        data_dir = t.user_dir.text().strip()
+        gpu = hardware.best_gpu()
+        adv = controllers.advice(data_dir, t._ini_path(), hardware.has_controller()) if data_dir else {}
+        return {"gpu": gpu, "tier": gpu.tier if gpu else hardware.TIER_MID, "data_dir": data_dir,
+                "controller": adv}
+
+    def preset_for(self, game: GameEntry, preset: str, tier: str, widescreen_on: bool) -> Tuple[dict, List[str]]:
+        return presets.recommend(preset, tier, pcsx2_gameindex.info(game.serial), widescreen_on)
+
+    @staticmethod
+    def _keep_enabled(o: dict) -> Tuple[Dict[int, List[str]], List[int]]:
+        """What's switched on now, as a selection: patches per file, cheat indices."""
+        patches = {i: [g.name for g in p["groups"] if g.enabled] for i, p in enumerate(o["patches"])}
+        patches = {i: v for i, v in patches.items() if v}
+        cheats = [i for i, c in enumerate(o["cheats"]) if c.get("enabled")]
+        return patches, cheats
+
+    def plan_library_setup(self, serials: List[str], opts: dict, progress) -> List[dict]:
+        """For each game, what a recommended setup would do. Worker thread."""
+        dirs, err = self._install_dirs()
+        if err:
+            raise RuntimeError(err)
+        plans = []
+        for n, serial in enumerate(serials, 1):
+            game = self.games.get(serial)
+            if not game:
+                continue
+            progress(f"{n}/{len(serials)}|Looking at {game.title or serial}…")
+            try:
+                o, gerr = self._gather_install_options(game, dirs, online_search=False)
+            except Exception as e:
+                o, gerr = None, str(e)
+            if not o:
+                plans.append({"serial": serial, "title": game.title or serial, "error": gerr or "lookup failed"})
+                continue
+            rec = o["recommendation"]
+            ws = any(g.kind == "widescreen" and (g.enabled or g.name in rec.patches.get(i, []))
+                     for i, pf in enumerate(o["patches"]) for g in pf["groups"])
+            values, reasons = self.preset_for(game, opts.get("preset", presets.BALANCED), opts.get("tier", "mid"), ws)
+            tex = o["textures"][rec.texture] if rec.texture >= 0 else None
+            plans.append({
+                "serial": serial, "title": game.title or serial, "o": o, "rec": rec, "preset": values,
+                "reasons": reasons, "patches": ", ".join(x for x in rec.summary if not x.startswith("Texture pack")) or "",
+                "texture": "" if o["textures_installed"] or not tex else (tex.get("name") or "texture pack"),
+                "texture_installed": o["textures_installed"], "cheats": len(o["cheats"]),
+                "has_crc": bool(game.crc and o.get("game_settings")),
+            })
+        return plans
+
+    def apply_library_setup(self, plans: List[dict], opts: dict, progress) -> List[str]:
+        """Install what the plans say, game after game. Worker thread. Never
+        switches off anything that's on now."""
+        out = []
+        profile = opts.get("profile") or ""
+        if profile and profile == controllers.PROFILE_NAME and opts.get("data_dir"):
+            controllers.make_profile(opts["data_dir"])
+        for n, plan in enumerate(plans, 1):
+            game, o = self.games.get(plan["serial"]), plan.get("o")
+            if not game or not o:
+                continue
+            progress(f"{n}/{len(plans)}|Setting up {plan['title']}…")
+            keep_patches, keep_cheats = self._keep_enabled(o)
+            patches = {i: list(v) for i, v in keep_patches.items()}
+            if opts.get("patches"):
+                for i, names in plan["rec"].patches.items():
+                    patches[i] = list(dict.fromkeys(patches.get(i, []) + names))
+            gfx = None
+            if plan["has_crc"]:
+                gfx = {k: v for k, v in plan["preset"].items() if v is not None} if opts.get("settings") else {}
+                if profile:
+                    gfx["InputProfileName"] = profile
+            sel = {"patches": patches, "cheats": keep_cheats, "cheatsInstall": bool(opts.get("cheats")),
+                   "texture": plan["rec"].texture if opts.get("textures") and plan["texture"] else -1,
+                   "texturesOverwrite": False, "remove": [], "fixes": [], "graphics": gfx or None}
+            try:
+                lines = self._apply_install(game, o, sel, progress=lambda t, n=n: progress(f"{n}/{len(plans)}|{t}"))
+            except Exception as e:
+                lines = [f"failed -- {e}"]
+            lines = [l for l in lines if l != "Nothing to change."]
+            out.append(f"{plan['title']}: " + (" ".join(lines) if lines else "already set up."))
+        return out
+
+    def _pctx_cheat_count(self, path: str) -> Optional[int]:
+        try:
+            text = open(path, encoding="utf-8", errors="ignore").read()
+        except OSError:
+            return None
+        if "Generated by PCTX" not in text[:4096]:
+            return None
+        return len(parse_pnach_cheats(text))
+
+    def check_updates(self, progress) -> List[dict]:
+        """Newer patches, more cheats and changed texture-pack downloads for
+        what's installed. Worker thread."""
+        dirs, err = self._install_dirs()
+        if err:
+            raise RuntimeError(err)
+        packs = self.installed_packs()
+        todo = []
+        for g in self.games.values():
+            pfiles = glob.glob(os.path.join(dirs["patches_dir"], f"{g.serial}_*.pnach")) if dirs["patches_dir"] else []
+            cfile = os.path.join(dirs["cheats_dir"], f"{g.crc.upper()}.pnach") if g.crc else ""
+            if pfiles or (cfile and os.path.isfile(cfile)) or g.serial in packs:
+                todo.append(g)
+        items = []
+        for n, g in enumerate(todo, 1):
+            progress(f"{n}/{len(todo)}|Checking {g.title or g.serial}…")
+            try:
+                o, _e = self._gather_install_options(g, dirs, online_search=False)
+            except Exception:
+                o = None
+            if not o:
+                continue
+            for i, pf in enumerate(o["patches"]):
+                if pf.get("update"):
+                    items.append({"serial": g.serial, "title": g.title or g.serial, "kind": "patch", "i": i, "o": o,
+                                  "what": f"Newer patches from PCSX2 ({pf['file'].filename})"})
+            cfile = os.path.join(dirs["cheats_dir"], f"{g.crc.upper()}.pnach") if g.crc else ""
+            have = self._pctx_cheat_count(cfile) if cfile else None
+            if have is not None and len(o["cheats"]) > have:
+                items.append({"serial": g.serial, "title": g.title or g.serial, "kind": "cheats", "o": o,
+                              "what": f"{len(o['cheats']) - have} new cheat(s) ({len(o['cheats'])} in all)"})
+            rec = packs.get(g.serial)
+            if rec and rec.get("catalog_key"):
+                cand = next((c for c in o["textures"] if c.get("catalog_key") == rec["catalog_key"]), None)
+                old = rec.get("entry") or {}
+                if cand and not cand.get("manual_url"):
+                    changed = any(cand.get(k) and cand.get(k) != old.get(k)
+                                  for k in ("direct_url", "mega_url", "github_repo", "archive_org_id"))
+                    if not changed and cand.get("github_repo"):
+                        try:
+                            r = resolve_texture_source(cand)
+                            changed = bool(r and r[2] and r[2] != rec.get("url"))
+                        except Exception:
+                            changed = False
+                    if changed:
+                        items.append({"serial": g.serial, "title": g.title or g.serial, "kind": "texture",
+                                      "entry": cand, "o": o, "what": f"New download of '{rec.get('name')}'"})
+        return items
+
+    def apply_updates(self, items: List[dict], progress) -> List[str]:
+        out = []
+        for n, it in enumerate(items, 1):
+            game, o = self.games.get(it["serial"]), it["o"]
+            if not game:
+                continue
+            progress(f"{n}/{len(items)}|Updating {it['title']}…")
+            try:
+                if it["kind"] == "patch":
+                    pf = o["patches"][it["i"]]
+                    patches_online.install(pf["file"], pf["text"], o["patches_dir"])
+                    out.append(f"{it['title']}: patches updated (what you had switched on stays on).")
+                elif it["kind"] == "cheats":
+                    write_cheats_pnach(game.title or game.serial, game.serial, game.crc, o["cheats"], o["cheats_dir"])
+                    out.append(f"{it['title']}: cheat list updated, {len(o['cheats'])} cheats (yours stay on).")
+                elif it["kind"] == "texture":
+                    d = texture_upscale.replacement_textures_dir(o["textures_dir"], game.serial)
+                    line = self._install_texture_entry(game, o["textures_dir"], it["entry"], progress=lambda t: None)
+                    if "installed" in line and os.path.isdir(d):
+                        out.append(f"{it['title']}: texture pack updated.")
+                    else:
+                        out.append(f"{it['title']}: {line}")
+            except Exception as e:
+                out.append(f"{it['title']}: update failed -- {e}")
+        return out
+
+    # ---- CHD conversion (worker thread) ----
+    def convert_to_chd(self, serials: List[str], chdman: str, recycle: bool, progress,
+                       cancelled=lambda: False) -> List[str]:
+        out, saved = [], 0
+        for n, serial in enumerate(serials, 1):
+            g = self.games.get(serial)
+            if cancelled():
+                break
+            if not g or not chd.can_convert(g.source_path or ""):
+                continue
+            src = g.source_path
+            # The CHD can't be read for these afterwards, so keep them now.
+            info = disc.read_disc_info(src)
+            if info and info.crc and g.crc_source != "disc":
+                g.crc, g.crc_source = info.crc, "disc"
+            g.ra_hash = g.ra_hash or disc.ra_hash(src)
+            before = sum(os.path.getsize(f) for f in chd.related_files(src) if os.path.isfile(f))
+            try:
+                dst = chd.convert(chdman, src, lambda pc, n=n, t=g.title or serial:
+                                  progress(f"{n}/{len(serials)}|{int(pc)}%|{t}"), cancelled)
+            except chd.ChdError as e:
+                out.append(f"{g.title or serial}: {e}")
+                continue
+            g.source_path = dst
+            gain = before - os.path.getsize(dst)
+            saved += max(0, gain)
+            kept = ""
+            if recycle:
+                if not chd.to_recycle_bin(chd.related_files(src)):
+                    kept = " The original couldn't be moved to the Recycle Bin, so it's still there."
+            else:
+                kept = " The original is still there."
+            out.append(f"{g.title or serial}: {before / 1e9:.2f} GB → {os.path.getsize(dst) / 1e9:.2f} GB.{kept}")
+        if saved:
+            out.append(f"Saved {saved / 1e9:.1f} GB in all.")
+        return out
+
+    # ---- RetroAchievements ----
+    def achievements_changed(self):
+        self._ach_cache.clear()
+        if hasattr(self, "details"):
+            self.details.show_game(self._selected_game())
+
+    def request_achievements(self, game: GameEntry):
+        """Fetch the game's achievements in the background; the details panel
+        is told through achievements_ready(serial, result)."""
+        user, key = self.parent.settings_tab.ra_credentials()
+        if not (user and key) or game.serial in self._ach_pending:
+            return
+        self._ach_pending.add(game.serial)
+        cache_dir = self.PATCH_CACHE_DIR
+
+        def work():
+            try:
+                if not game.ra_hash and game.source_path and os.path.isfile(game.source_path):
+                    game.ra_hash = disc.ra_hash(game.source_path)
+                if not game.ra_hash:
+                    res = {"error": "This disc image can't be read for its RetroAchievements fingerprint"
+                                    + (" (CHD)." if (game.source_path or "").lower().endswith(".chd") else ".")}
+                else:
+                    res = achievements.for_game(cache_dir, game.ra_hash, user, key, USER_AGENT) or {"none": True}
+            except achievements.RAError as e:
+                res = {"error": str(e)}
+            except Exception as e:
+                res = {"error": f"Couldn't reach RetroAchievements ({e.__class__.__name__})."}
+            self.achievements_ready.emit(game.serial, res)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_achievements_ready(self, serial: str, res: object):
+        self._ach_pending.discard(serial)
+        self._ach_cache[serial] = res
+        if serial in self.games and self.games[serial].ra_hash:
+            self._save_library()
+        if hasattr(self, "details") and serial == self._selected_serial:
+            self.details.show_achievements(res)
+
+    # ---- PCTX's own data: installed packs, save backups ----
+    @property
+    def DATA_ROOT(self) -> str:
+        return os.path.join(os.path.dirname(os.path.abspath(self.META_STORE)), ".pcsx2_manager")
+
+    def _packs_file(self) -> str:
+        return os.path.join(self.DATA_ROOT, "installed_packs.json")
+
+    _packs_lock = threading.Lock()
+
+    def installed_packs(self) -> Dict[str, dict]:
+        try:
+            with open(self._packs_file(), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _record_pack(self, serial: str, info: dict):
+        with self._packs_lock:
+            data = self.installed_packs()
+            data[serial] = dict(info, installed=time.time())
+            os.makedirs(self.DATA_ROOT, exist_ok=True)
+            tmp = self._packs_file() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1)
+            os.replace(tmp, self._packs_file())
 
     def _install_ai_upscale(self, game: GameEntry, textures_dir: str, progress=None) -> str:
         """Batch-upscale whatever PCSX2 has already dumped for this game (its
@@ -9852,7 +10437,14 @@ class MainWindow(QMainWindow):
 
         app = QApplication.instance()
         if app is not None:
-            theme.apply_theme(app, mode)
+            if big and not initial:
+                # Restyling every desktop widget takes a noticeable moment, and
+                # they're all hidden in Big Picture: do it once the intro is over,
+                # so the switch itself is instant.
+                QTimer.singleShot(1400, lambda: self.ui_mode == theme.MODE_BIG_PICTURE
+                                  and theme.apply_theme(app, theme.MODE_BIG_PICTURE))
+            else:
+                theme.apply_theme(app, mode)
         self.title_bar.setVisible(not big)
         self.status_bar.setVisible(not big)
         self._set_frame_margins(not big)
@@ -9895,13 +10487,23 @@ class MainWindow(QMainWindow):
             self.showFullScreen()
         else:
             self.show()
+            # Get Big Picture's web engine going once the window has settled.
+            QTimer.singleShot(2500, self.library_view.bp.prewarm)
 
     def open_settings_dialog(self):
         self._open_widget_dialog(self.settings_tab, "Settings", size=(680, 480))
         self.library_view.refresh()  # PCSX2 paths/exe may have changed
 
+    def event(self, e):
+        # Windows can give the window a new native handle (frame changes,
+        # fullscreen); the taskbar tag belongs to the handle, so redo it.
+        if e.type() == QEvent.WinIdChange:
+            QTimer.singleShot(0, lambda: tag_window_for_taskbar(self))
+        return super().event(e)
+
     def showEvent(self, event):
         super().showEvent(event)
+        tag_window_for_taskbar(self)
         # Re-request focus for the library every time the window is (re)shown --
         # e.g. after being minimized and restored.
         # Skip this while a modal dialog (Install, Add Game, Settings, ...) is
@@ -9955,7 +10557,13 @@ class MainWindow(QMainWindow):
         m.addAction(lv.act_big_picture)
 
         m = mb.addMenu("&Tools")
-        for a in (lv.act_install, lv.act_graphics, lv.act_patch_all, lv.act_launch, lv.act_folder, lv.act_remove):
+        for a in (lv.act_launch, lv.act_install, lv.act_graphics, lv.act_backups):
+            m.addAction(a)
+        m.addSeparator()
+        for a in (lv.act_setup_all, lv.act_patch_all, lv.act_updates, lv.act_chd):
+            m.addAction(a)
+        m.addSeparator()
+        for a in (lv.act_folder, lv.act_remove):
             m.addAction(a)
         m.addSeparator()
         m.addAction(lv.act_favorite)
@@ -9969,6 +10577,9 @@ class MainWindow(QMainWindow):
         m.addAction(textures_act)
 
         m = mb.addMenu("&Help")
+        guide_act = QAction("Setup Guide…", self)
+        guide_act.triggered.connect(self.open_setup_wizard)
+        m.addAction(guide_act)
         keys_act = QAction("Keyboard Shortcuts…", self)
         keys_act.triggered.connect(self._show_shortcuts)
         m.addAction(keys_act)
@@ -10032,9 +10643,31 @@ class MainWindow(QMainWindow):
             "</ul>"
         )
 
+    def open_setup_wizard(self):
+        """The setup guide: PCSX2, games folder, controller, set everything up."""
+        if self.ui_mode == theme.MODE_BIG_PICTURE:
+            self.set_ui_mode(theme.MODE_CLASSIC)
+        dlg = feature_dialogs.SetupWizard(self)
+        ok = dlg.exec() == QDialog.Accepted
+        app_settings().setValue("setup_done", True)
+        app_settings().setValue("welcome_shown", True)
+        if not ok:
+            return
+        lv = self.library_view
+        lv.refresh()
+        then = (lambda _new: lv.open_library_setup(profile=dlg.result_profile)) if dlg.result_setup_all else (lambda _new: None)
+        if dlg.result_folder and os.path.isdir(dlg.result_folder):
+            lv._after_scan = then
+            lv._scan_folder(dlg.result_folder)
+        elif dlg.result_setup_all and lv.games:
+            then([])
+
     def _show_welcome_if_needed(self):
-        """Show welcome dialog on first run"""
+        """First start (or first start since the setup guide existed): the setup guide."""
         settings = app_settings()
+        if not settings.value('setup_done', False, bool):
+            QTimer.singleShot(300, self.open_setup_wizard)
+            return
         if not settings.value('welcome_shown', False, bool):
             msg = QMessageBox(self)
             msg.setWindowTitle(f"Welcome to {APP_NAME}")

@@ -71,7 +71,7 @@ def info(serial: str) -> Optional[dict]:
         lines = _lines
     if start is None:
         return None
-    compat, fixes, section = 0, [], None
+    compat, fixes, section, raw = 0, [], None, {}
     for line in lines[start + 1:]:
         if line and not line[0].isspace():
             break                                   # next game
@@ -90,6 +90,7 @@ def info(serial: str) -> Optional[dict]:
         elif indent == 4 and section:
             what = body[1:].strip() if body.startswith("-") else body
             key, _, value = what.partition(":")
+            raw.setdefault(section, {})[key.strip()] = value.strip()
             if key.strip() == "recommendedBlendingLevel":
                 # Not applied for you: PCSX2 only suggests it, so say so.
                 try:
@@ -99,7 +100,9 @@ def info(serial: str) -> Optional[dict]:
                 fixes.append({"kind": "Recommended", "what": f"Blending Accuracy: {level}", "why": why})
             else:
                 fixes.append({"kind": _SECTIONS[section], "what": what, "why": why})
-    return {"compat": compat, "compatLabel": COMPAT.get(compat, "Unknown"), "fixes": fixes}
+    # `raw`: section -> {key: value} as written, e.g. raw["speedHacks"]["mtvu"] == "0",
+    # for code that needs the values rather than the descriptions.
+    return {"compat": compat, "compatLabel": COMPAT.get(compat, "Unknown"), "fixes": fixes, "raw": raw}
 
 
 def load_async(cache_dir: str, user_agent: str, on_done: Callable[[], None] = lambda: None) -> None:

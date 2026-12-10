@@ -20,7 +20,20 @@ Point it at the folder with your disc images and it builds a library with cover 
 
 The Enhancements screen pulls together widescreen and no-interlacing patches, bug fixes, cheats and texture packs for that game. If you don't want to think about it, hit **Use recommended**. PCTX reads the CRC straight from your disc image, so what it installs matches your exact copy, and it switches everything on in PCSX2 so it actually works the next time you boot the game.
 
-You can also set graphics options per game (resolution, renderer, aspect ratio, filtering and a few more), mark favorites, group games into your own collections, and search or sort the library.
+Press **Play** to start a game in PCSX2 straight from PCTX, in a window or fullscreen.
+
+**Game Settings** covers what's worth changing per game: resolution, renderer, aspect ratio, filtering, blending, texture preloading, the emulation speed hacks (MTVU, EE cycle rate and skipping, fast disc loading) and which controller profile the game uses. Pick **Best quality**, **Balanced** or **Runs smoothly** and PCTX fills them in for your graphics card and what PCSX2's database says about the game. It can also create a standard gamepad profile if you don't have one.
+
+Some things that save time across the whole library:
+
+- **Set Up All Games** looks up every game at once and shows you a list of what it would install (patches, texture packs, cheats, settings for your PC) before doing anything. Nothing that's on gets switched off.
+- **New games come ready**: when a scan finds new games, PCTX offers to set them up, or does it automatically if you'd like.
+- **Check for Updates** finds newer patches, new cheats and changed texture-pack downloads for what you've installed. PCTX also checks quietly once a week.
+- **Save backups**: each time you start a game, PCTX copies the memory cards and that game's save states first. Restoring one backs up what's there now, so it can be undone.
+- **Shrink Disc Images** converts `.iso` and `.bin` files to CHD with MAME's `chdman`, checks each one, and only then moves the original to the Recycle Bin.
+- **RetroAchievements**: add your username and web API key in Settings and each game's page shows its achievements and your progress.
+
+You can also mark favorites, group games into your own collections, and search or sort the library.
 
 Each game's page also shows how well it runs according to PCSX2's own game database, the fixes PCSX2 already applies for it, and any setting PCSX2 recommends for it.
 
@@ -33,6 +46,8 @@ PCTX doesn't host anything itself. It pulls from these places and puts the resul
 - **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain install in one go, including `.zip`, `.7z` and `.rar`. MediaFire, forum threads and similar pages go through PCTX's download window. Paid packs link to the creator's page.
 - **Compatibility and known fixes**: PCSX2's game database (`GameIndex.yaml`).
 - **Covers**: the [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) collection.
+- **Achievements**: [RetroAchievements](https://retroachievements.org), with your own account and key.
+- **CHD conversion**: `chdman` from [MAME](https://www.mamedev.org/release.html), which you download yourself.
 
 Everything is cached, so the app only goes online when it needs something new.
 
@@ -49,9 +64,13 @@ Windows might show a SmartScreen warning the first time since the app isn't sign
 
 ## First steps
 
-1. Go to **File > Settings** and set your PCSX2 data folder. The **Detect** button usually finds it for you.
+The first time you open PCTX, a short setup guide finds PCSX2 and its BIOS, asks where your games are, checks your controller and offers to set every game up. You can run it again from **Help > Setup Guide**.
+
+To do it by hand instead:
+
+1. Go to **File > Settings** and set the PCSX2 program and data folder. PCTX usually finds both for you.
 2. Use **File > Scan Folder** to add your games.
-3. Pick a game, open **Enhancements**, choose what you want (or press **Use recommended**) and hit **Apply**.
+3. Pick a game, open **Enhancements**, choose what you want (or press **Use recommended**) and hit **Apply**. Then press **Play**.
 
 ## Running from source
 
