@@ -4,6 +4,8 @@
 
 PCTX is a companion app for PCSX2. It keeps track of your PS2 games and makes it easy to add patches, cheats and HD texture packs to them, without digging through folders or renaming `.pnach` files by hand.
 
+- **Texture packs from MEGA and MediaFire, installed for you**: MEGA packs download and install straight from PCTX. MediaFire, which only gives files to a browser, opens in PCTX's own small download window: click MediaFire's download button and PCTX installs the pack as soon as it's done. No saving or unzipping by hand.
+
 It runs on Windows. It doesn't come with any games, BIOS files or emulator code.
 
 ## Not affiliated with PCSX2
@@ -28,7 +30,7 @@ PCTX doesn't host anything itself. It pulls from these places and puts the resul
 
 - **Patches** (widescreen, no-interlacing, 60 FPS, bug fixes): PCSX2's official [patches repository](https://github.com/PCSX2/pcsx2_patches).
 - **Cheats**: [GameHacking.org](https://gamehacking.org), the biggest PS2 code database, plus two community `.pnach` collections on GitHub and a built-in list. Duplicates are merged.
-- **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain download and install in one go, including `.zip`, `.7z` and `.rar`. For sites that only give files to a browser, like MediaFire or forum threads, PCTX opens the page in its own small download window: click the site's download button and PCTX installs the pack as soon as it's done. Paid packs link to the creator's page.
+- **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain install in one go, including `.zip`, `.7z` and `.rar`. MediaFire, forum threads and similar pages go through PCTX's download window. Paid packs link to the creator's page.
 - **Compatibility and known fixes**: PCSX2's game database (`GameIndex.yaml`).
 - **Covers**: the [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) collection.
 
