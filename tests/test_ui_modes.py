@@ -500,3 +500,14 @@ def test_graphics_rpc_writes_the_games_settings_file(window, tmp_path, monkeypat
     assert "error" in rpc(window, "graphics.set", serial="SLUS-20000", values={"AspectRatio": "99:1"})
     rpc(window, "graphics.set", serial="SLUS-20000", values={"upscale_multiplier": None, "AspectRatio": None})
     assert all(o["value"] is None for o in rpc(window, "graphics.get", serial="SLUS-20000")["options"])
+
+
+def test_columns_can_be_hidden_and_remembered(window):
+    lv = window.library_view
+    assert lv.table.isColumnHidden(lv.COL_FILE) and lv.table.isColumnHidden(lv.COL_CRC)   # default
+    lv._set_column_visible(lv.COL_FILE, True)
+    lv._set_column_visible(lv.COL_CRC, True)
+    assert main.app_settings().value("ui/hidden_columns_v2", "", str) == ""
+    lv._set_column_visible(lv.COL_REGION, False)
+    assert main.app_settings().value("ui/hidden_columns_v2", "", str) == "Region"
+    lv._set_column_visible(lv.COL_REGION, True)

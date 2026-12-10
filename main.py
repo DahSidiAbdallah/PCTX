@@ -172,8 +172,8 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.0.0"
-USER_AGENT = "PCTX/1.0"
+APP_VERSION = "1.1.0"
+USER_AGENT = "PCTX/1.1"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
 # copied across once so renaming doesn't silently reset anyone's setup. The
@@ -7211,24 +7211,31 @@ class LibraryView(QWidget):
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.toolbar.addWidget(spacer)
 
+        # Search, filter and sort live in a slim bar above the list (like
+        # PCSX2's own game list), which keeps the toolbar from overflowing.
+        self.filter_bar = QWidget()
+        self.filter_bar.setObjectName("filterBar")
+        fb = QHBoxLayout(self.filter_bar)
+        fb.setContentsMargins(8, 6, 8, 6)
+        fb.setSpacing(6)
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search games…")
         self.search_box.setClearButtonEnabled(True)
-        self.search_box.setFixedWidth(200)
+        self.search_box.setMaximumWidth(340)
         self.search_box.textChanged.connect(lambda _t: self._search_timer.start())
-        self.toolbar.addWidget(self.search_box)
-
+        fb.addWidget(self.search_box, 1)
         self.show_box = QComboBox()
         self.show_box.setToolTip("Which games to show")
-        self.show_box.setMinimumWidth(130)
+        self.show_box.setMinimumWidth(140)
         self.show_box.currentIndexChanged.connect(lambda _i: self._ui_ready and self._refresh_library(bp=False))
-        self.toolbar.addWidget(self.show_box)
+        fb.addWidget(self.show_box)
         self.sort_box = QComboBox()
         self.sort_box.setToolTip("Sort order")
         for sid, label in self.SORTS:
             self.sort_box.addItem(f"Sort: {label}", sid)
         self.sort_box.currentIndexChanged.connect(self._on_sort_changed)
-        self.toolbar.addWidget(self.sort_box)
+        fb.addWidget(self.sort_box)
+        fb.addStretch(1)
 
         self.toolbar.addAction(self.act_view_list)
         self.toolbar.addAction(self.act_view_grid)
@@ -7255,7 +7262,13 @@ class LibraryView(QWidget):
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         self.splitter.setHandleWidth(1)
-        self.splitter.addWidget(self.list_stack)
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(0)
+        ll.addWidget(self.filter_bar)
+        ll.addWidget(self.list_stack, 1)
+        self.splitter.addWidget(left)
         self.splitter.addWidget(self.details)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
@@ -7296,6 +7309,16 @@ class LibraryView(QWidget):
         t.setColumnWidth(self.COL_FILE, 220)
         t.setSortingEnabled(True)
         hh.setSortIndicator(self.COL_TITLE, Qt.AscendingOrder)
+        # Right-click the header to pick columns. CRC and the disc file are in
+        # the details panel, so they start hidden to give titles room.
+        saved = app_settings().value("ui/hidden_columns_v2", "<default>", str)
+        hidden = ([self.HEADERS[self.COL_CRC], self.HEADERS[self.COL_FILE]] if saved == "<default>"
+                  else [n for n in saved.split("|") if n])
+        for col, name in enumerate(self.HEADERS):
+            if name and name != "Title":
+                t.setColumnHidden(col, name in hidden)
+        hh.setContextMenuPolicy(Qt.CustomContextMenu)
+        hh.customContextMenuRequested.connect(lambda pos: self._column_menu(hh.mapToGlobal(pos)))
         t.itemSelectionChanged.connect(self._on_classic_selection)
         t.itemActivated.connect(lambda _i: self._sync_selected())
         t.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -7775,6 +7798,22 @@ class LibraryView(QWidget):
         menu.addAction(self.act_copy_serial)
         menu.addAction(self.act_remove)
         menu.exec(view.viewport().mapToGlobal(pos))
+
+    def _column_menu(self, at):
+        menu = QMenu(self)
+        for col, name in enumerate(self.HEADERS):
+            if not name or name == "Title":
+                continue
+            a = menu.addAction(name)
+            a.setCheckable(True)
+            a.setChecked(not self.table.isColumnHidden(col))
+            a.toggled.connect(lambda on, c=col: self._set_column_visible(c, on))
+        menu.exec(at)
+
+    def _set_column_visible(self, col: int, on: bool):
+        self.table.setColumnHidden(col, not on)
+        hidden = [n for c, n in enumerate(self.HEADERS) if n and self.table.isColumnHidden(c)]
+        app_settings().setValue("ui/hidden_columns_v2", "|".join(hidden))
 
     # ---- favorites, collections, graphics, details panel ----
     def _toggle_favorite_selected(self):

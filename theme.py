@@ -128,6 +128,7 @@ def classic_qss() -> str:
     QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:hover {{ background-color: #388e3c; }}
     QFrame#detailsPanel QPushButton#{OBJ_SUCCESS_BUTTON}:disabled {{ background-color: #333333; border-color: #3d3d3d; color: {c['disabled']}; }}
     QSplitter::handle {{ background-color: #1c1c1c; }}
+    QWidget#filterBar {{ background-color: #2f2f2f; border-bottom: 1px solid #1c1c1c; }}
     QSlider::groove:horizontal {{ height: 4px; background: #262626; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {c['highlight']}; border-radius: 2px; }}
     QSlider::handle:horizontal {{ background: #e8e8e8; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
