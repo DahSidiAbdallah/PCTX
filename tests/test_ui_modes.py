@@ -291,6 +291,33 @@ def test_enhancements_dialog_starts_from_the_recommendation_and_returns_a_select
     assert dlg.selection()["cheats"] == [0]
 
 
+def test_texture_tab_choices_map_to_what_apply_does(window, tmp_path):
+    import enhancements
+    pack = {"name": "HD Pack", "confidence": "catalog", "direct_url": "https://x/p.zip"}
+    g = main.GameEntry(serial="SCUS-97490", title="Rogue Galaxy")
+    # installed: keep by default; picking a download replaces; remove is its own choice
+    o = _options(textures=[pack], textures_installed=True, textures_dir=str(tmp_path),
+                 texture_pack={"files": 10, "bytes": 1000, "variants": [], "linked_from": "", "name": ""},
+                 recommendation=enhancements.recommend([], [pack], textures_installed=True))
+    dlg = main.EnhancementsDialog(g, o, parent=window)
+    assert dlg._tex_choice() == ("keep", None)
+    assert (dlg.selection()["texture"], dlg.selection()["remove"]) == (-1, [])
+    dlg._set_tex_choice("download", 0)
+    assert (dlg.selection()["texture"], dlg.selection()["texturesOverwrite"]) == (0, True)
+    assert "in place of" in dlg.tex_summary.text() or "replacing" in dlg.tex_summary.text()
+    dlg._set_tex_choice("remove")
+    assert dlg.selection()["remove"] == ["textures"] and dlg.selection()["texture"] == -1
+    # not installed, another version has one: that's recommended and nothing is downloaded
+    o = _options(textures_dir=str(tmp_path), texture_pack=None,
+                 texture_elsewhere=[{"serial": "SCES-54552", "label": "Europe version (SCES-54552)",
+                                     "files": 5, "bytes": 100, "variants": [], "linked_from": ""}])
+    o["recommendation"].summary.append("Texture pack: the one installed for the Europe version")
+    dlg = main.EnhancementsDialog(g, o, parent=window)
+    dlg.apply_recommended()
+    assert dlg.selection()["textureLink"] == "SCES-54552" and dlg.selection()["texture"] == -1
+    assert "Europe version" in dlg.tex_summary.text()
+
+
 def test_enhancements_dialog_without_anything_found_still_works(window):
     dlg = main.EnhancementsDialog(main.GameEntry(serial="SLUS-1", title="X"), _options(), parent=window)
     assert dlg.selection() == {"patches": {}, "cheats": [], "cheatsOverwrite": False, "texture": -1,

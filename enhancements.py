@@ -308,6 +308,10 @@ CONFIDENCE_LABEL = {"verified": "Verified", "catalog": "Listed for your disc in 
                     "catalog_title": "Listed for this game in the PS2 texture-pack catalog",
                     "high": "Likely match", "medium": "Possible match",
                     "low": "Unlikely match", "fallback": "Built from your own textures"}
+# Short forms for badges.
+CONFIDENCE_BADGE = {"verified": "Verified", "catalog": "Made for your disc", "catalog_title": "Same game",
+                    "high": "Likely match", "medium": "Possible match", "low": "Unlikely match",
+                    "fallback": "From your own textures"}
 CONFIDENCE_SCORE = {"verified": 100, "catalog": 95, "catalog_title": 85}
 
 

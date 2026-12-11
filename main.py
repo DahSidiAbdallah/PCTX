@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtWidgets import *
 import html
 import re
+from urllib.parse import urlparse
 import glob
 import threading
 import json
@@ -223,7 +224,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.2.3"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -6506,66 +6507,212 @@ class EnhancementsDialog(QDialog):
 
     # ---- textures ----
     def _build_textures_tab(self):
+        """Three clear parts: what's on this PC, a pack another version of the
+        game already has, and packs to download. One choice across all of
+        them, and a line saying what Apply will do."""
+        o = self.o
+        tex = o["textures"]
+        pack = o.get("texture_pack")
+        installed = bool(o.get("textures_installed"))
+        elsewhere = (o.get("texture_elsewhere") or [])[:1]
+        c = theme.CLASSIC
         w = QWidget()
-        v = QVBoxLayout(w)
-        tex = self.o["textures"]
-        self.texture_list = QListWidget()
-        self.textures_overwrite_cb = None
-        first = ("Keep the installed pack" if self.o.get("textures_installed") else
-                 "Don't download a pack" if self.o.get("texture_elsewhere") else "Don't install a texture pack")
-        self.texture_list.addItem(QListWidgetItem(first))
-        for t in tex:
-            conf = enhancements.CONFIDENCE_LABEL.get(t.get("confidence"), "")
-            it = QListWidgetItem(f"{texture_candidate_label(t)}      [{conf}]" if conf else texture_candidate_label(t))
-            if t.get("confidence") in ("verified", "high"):
-                it.setForeground(QColor(theme.COLOR_SUCCESS))
-            elif t.get("confidence") == "low":
-                it.setForeground(QColor(theme.CLASSIC["muted"]))
-            it.setToolTip(t.get("description") or t.get("url") or "")
-            self.texture_list.addItem(it)
-        self.texture_list.setCurrentRow(0)
-        pack = self.o.get("texture_pack")
-        self.texture_link_cb = None
-        if pack is not None:
-            box = QFrame()
-            box.setObjectName("recommendBox")
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(12, 8, 12, 8)
-            name = f"\u201c{html.escape(pack['name'])}\u201d " if pack.get("name") else ""
-            gb = pack["bytes"] / 1e9
-            size = f"{gb:.1f} GB" if gb >= 0.1 else f"{pack['bytes'] / 1e6:.0f} MB"
-            head = QLabel(f"<b>Installed:</b> {name}{pack['files']:,} textures, {size}"
-                          + (f", shared from the pack installed for {html.escape(pack['linked_from'])}"
-                             if pack.get("linked_from") else ""))
-            head.setWordWrap(True)
-            bl.addWidget(head)
+        w.setObjectName("texTab")
+        w.setStyleSheet(f"""
+            QFrame#texCard {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 8px; }}
+            QFrame#texCard[chosen="true"] {{ border: 2px solid {c['highlight']}; }}
+            QLabel#texHead {{ color: {c['muted']}; font-weight: 600; font-size: 8pt; letter-spacing: 1px; }}
+            QLabel#texTitle {{ font-weight: 600; font-size: 11pt; }}
+            QLabel#texBadge {{ border-radius: 4px; padding: 1px 7px; font-size: 8pt; font-weight: 600; color: white; }}
+            QFrame#texSummary {{ background: {c['recommend_bg']}; border: 1px solid {c['recommend_border']};
+                                 border-radius: 6px; }}
+        """)
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 6, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        body = QWidget()
+        v = QVBoxLayout(body)
+        v.setContentsMargins(2, 2, 8, 2)
+        v.setSpacing(8)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+
+        self._tex_group = QButtonGroup(w)
+        self._tex_choices: List[Tuple[str, Any]] = []
+        self._tex_frames: List[QFrame] = []
+
+        def head(text):
+            lab = QLabel(text.upper())
+            lab.setObjectName("texHead")
+            v.addSpacing(4)
+            v.addWidget(lab)
+
+        def card():
+            f = QFrame()
+            f.setObjectName("texCard")
+            lay = QVBoxLayout(f)
+            lay.setContentsMargins(14, 10, 14, 10)
+            lay.setSpacing(4)
+            v.addWidget(f)
+            return f, lay
+
+        def badge(text, color):
+            lab = QLabel(text)
+            lab.setObjectName("texBadge")
+            lab.setStyleSheet(f"background: {color};")
+            return lab
+
+        def title_row(lay, text, badges=()):
+            row = QHBoxLayout()
+            t = QLabel(text)
+            t.setObjectName("texTitle")
+            t.setWordWrap(True)
+            row.addWidget(t, 1)
+            for b in badges:
+                row.addWidget(b, 0, Qt.AlignTop)
+            lay.addLayout(row)
+
+        def option(lay, frame, text, action, value=None, bold=False):
+            rb = QRadioButton(text)
+            if bold:
+                f = rb.font()
+                f.setBold(True)
+                rb.setFont(f)
+            self._tex_group.addButton(rb, len(self._tex_choices))
+            self._tex_choices.append((action, value))
+            self._tex_frames.append(frame)
+            lay.addWidget(rb)
+            return rb
+
+        def size_text(n):
+            return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
+
+        # ---- 1. on this PC
+        head("On this PC")
+        f, lay = card()
+        if installed and pack is not None:
+            title_row(lay, f"“{pack['name']}”" if pack.get("name") else "Texture pack installed",
+                      [badge("Installed", theme.COLOR_SUCCESS)])
+            facts = [f"{pack['files']:,} textures", size_text(pack["bytes"])]
+            if pack.get("linked_from"):
+                facts.append(f"shared from the pack installed for {pack['linked_from']}")
+            lay.addWidget(self._note(" · ".join(facts) + ". PCSX2 loads it whenever you play this game."))
             if pack.get("variants"):
-                bl.addWidget(self._note("This pack also comes with: " + ", ".join(pack["variants"]) + ". PCSX2 only "
-                                        "loads what's in \"replacements\"; copy a variant's files in there to use it."))
-            v.addWidget(box)
-        for other in self.o.get("texture_elsewhere") or []:
-            gb = other["bytes"] / 1e9
-            self.texture_link_cb = QCheckBox(
-                f"Use the pack installed for the {other['label']} ({other['files']:,} textures, {gb:.1f} GB)")
-            self.texture_link_cb.setProperty("serial", other["serial"])
-            v.addWidget(self.texture_link_cb)
-            v.addWidget(self._note("PCSX2 only loads a pack from the folder of the disc you play. PCTX links this "
-                                   "version to that pack: no download and no extra space. Versions of a game usually "
-                                   "share their textures, but not always."))
-            break
-        if tex:
-            v.addWidget(self._note("Best matches first. Verified packs are hand-checked; search results are ranked by how "
-                                   "closely they match this game, and unrelated hits are hidden."))
-        elif pack is None and not self.texture_link_cb:
-            v.addWidget(self._note("No texture pack was found for this game. If you turn on \"Dump textures while "
-                                   "playing\" in Settings and play for a while, PCTX can AI-upscale the game's own textures."))
-        v.addWidget(self.texture_list, 1)
-        if self.o["textures_installed"]:
-            self.textures_overwrite_cb = QCheckBox("Replace the installed pack with the one selected above")
-            v.addWidget(self.textures_overwrite_cb)
-            self.remove_textures = QCheckBox("Remove the installed texture pack")
-            v.addWidget(self.remove_textures)
+                lay.addWidget(self._note("Also included: " + ", ".join(pack["variants"]) + " (alternate styles; PCSX2 only "
+                                         "uses what's in “replacements”)."))
+            row = QHBoxLayout()
+            keep = option(row, f, "Keep it", "keep")
+            option(row, f, "Remove it", "remove")
+            row.addStretch(1)
+            folder = QPushButton("Open folder")
+            folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(
+                os.path.join(o["textures_dir"], self.game.serial))))
+            row.addWidget(folder)
+            lay.addLayout(row)
+        else:
+            title_row(lay, "No texture pack installed", [badge("Not installed", c["muted"])])
+            lay.addWidget(self._note("This game uses its original textures."))
+            keep = option(lay, f, "Leave it as it is", "keep")
+        keep.setChecked(True)
+
+        # ---- 2. another version's pack
+        for other in elsewhere:
+            head("Already on this PC, for another version")
+            f, lay = card()
+            title_row(lay, f"The pack installed for the {other['label']}",
+                      [badge("No download", theme.COLOR_SUCCESS)])
+            lay.addWidget(self._note(f"{other['files']:,} textures · {size_text(other['bytes'])}. PCSX2 only loads a "
+                                     "pack from the folder of the disc you play, so PCTX links this version to it: "
+                                     "no copy, no extra space. Versions of a game usually share textures, not always."))
+            option(lay, f, "Use it for this version too", "link", other["serial"], bold=True)
+
+        # ---- 3. downloads
+        head("Available to download" + (" · replaces the installed pack" if installed else ""))
+        if not tex:
+            f, lay = card()
+            lay.addWidget(QLabel("Nothing to download for this game."))
+            if not installed:
+                lay.addWidget(self._note("Turn on “Dump textures while playing” in Settings and play for a while, "
+                                         "and PCTX can AI-upscale the game's own textures."))
+        rec_i = o["recommendation"].texture
+        for i, t in enumerate(tex):
+            f, lay = card()
+            badges = []
+            if i == rec_i:
+                badges.append(badge("Recommended", c["highlight"]))
+            conf = enhancements.CONFIDENCE_BADGE.get(t.get("confidence"), "")
+            if conf:
+                good = t.get("confidence") in ("verified", "catalog", "high")
+                b = badge(conf, theme.COLOR_SUCCESS if good else c["muted"])
+                b.setToolTip(enhancements.CONFIDENCE_LABEL.get(t.get("confidence"), ""))
+                badges.append(b)
+            how, color = _texture_source(t)
+            badges.append(badge(how, color))
+            title_row(lay, t.get("name") or "Texture pack", badges)
+            desc = (t.get("description") or "").replace("_", " ")
+            detail = " · ".join(x for x in (_texture_where(t), desc) if x)
+            if detail:
+                lay.addWidget(self._note(detail))
+            option(lay, f, "Replace with this pack" if installed else "Install this pack", "download", i)
+
+        v.addStretch(1)
+        box = QFrame()
+        box.setObjectName("texSummary")
+        bl = QHBoxLayout(box)
+        bl.setContentsMargins(12, 8, 12, 8)
+        self.tex_summary = QLabel()
+        self.tex_summary.setWordWrap(True)
+        # room for two lines, so a long sentence never gets cut off
+        self.tex_summary.setMinimumHeight(self.tex_summary.fontMetrics().lineSpacing() * 2 + 2)
+        self.tex_summary.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        bl.addWidget(self.tex_summary)
+        outer.addWidget(box)
+        self._tex_group.idToggled.connect(lambda _i, on: on and self._tex_changed())
+        self._tex_changed()
         self.tabs.addTab(w, icons.tab_icon("textures") if hasattr(icons, "tab_icon") else QIcon(), "Texture Packs")
+
+    def _tex_choice(self) -> Tuple[str, Any]:
+        i = self._tex_group.checkedId()
+        return self._tex_choices[i] if 0 <= i < len(self._tex_choices) else ("keep", None)
+
+    def _set_tex_choice(self, action: str, value=None):
+        for i, ch in enumerate(self._tex_choices):
+            if ch == (action, value):
+                self._tex_group.button(i).setChecked(True)
+                return
+
+    def _tex_changed(self):
+        action, value = self._tex_choice()
+        chosen = self._tex_frames[self._tex_group.checkedId()] if self._tex_group.checkedId() >= 0 else None
+        for f in set(self._tex_frames):
+            f.setProperty("chosen", f is chosen and action != "keep")
+            f.style().unpolish(f)
+            f.style().polish(f)
+        installed = bool(self.o.get("textures_installed"))
+        if action == "keep":
+            text = "Nothing changes: the installed pack stays." if installed else \
+                "Nothing changes: no texture pack is installed."
+        elif action == "remove":
+            linked = bool((self.o.get("texture_pack") or {}).get("linked_from"))
+            text = ("The link is removed; the other version keeps its pack." if linked else
+                    "The installed pack is deleted from PCSX2's textures folder.")
+        elif action == "link":
+            other = next((e for e in self.o.get("texture_elsewhere") or [] if e["serial"] == value), None)
+            text = f"This version will use the pack installed for the {other['label'] if other else value}. " \
+                   "Nothing is downloaded."
+        else:
+            t = self.o["textures"][value]
+            name = f"“{t.get('name') or 'texture pack'}”"
+            if t.get("paid"):
+                text = f"PCTX opens the creator's page for {name}; it's a paid pack."
+            elif t.get("manual_url"):
+                text = f"PCTX opens {name} in its download window. Once you click the site's download button, " \
+                       "PCTX installs it" + (" in place of the installed pack." if installed else ".")
+            else:
+                text = f"PCTX downloads and installs {name}" + (", replacing the installed pack." if installed else ".")
+        self.tex_summary.setText(f"<b>When you press Apply:</b> {html.escape(text)}")
 
     # ---- checks ----
     def _build_checks_tab(self):
@@ -6618,9 +6765,12 @@ class EnhancementsDialog(QDialog):
                     fi, name = it.data(0, Qt.UserRole)
                     on = name in rec.patches.get(fi, []) or (name == "*" and fi in rec.patches)
                     it.setCheckState(0, Qt.Checked if on else Qt.Unchecked)
-        self.texture_list.setCurrentRow(rec.texture + 1 if rec.texture >= 0 else 0)
-        if self.texture_link_cb is not None:
-            self.texture_link_cb.setChecked(True)
+        if rec.texture >= 0:
+            self._set_tex_choice("download", rec.texture)
+        elif self.o.get("texture_elsewhere"):
+            self._set_tex_choice("link", self.o["texture_elsewhere"][0]["serial"])
+        else:
+            self._set_tex_choice("keep")
 
     def selection(self) -> dict:
         patches: Dict[int, List[str]] = {}
@@ -6633,16 +6783,49 @@ class EnhancementsDialog(QDialog):
                         fi, name = it.data(0, Qt.UserRole)
                         patches.setdefault(fi, []).append(name)
         cheats = [i for i in range(self.cheats_list.count()) if self.cheats_list.item(i).checkState() == Qt.Checked]
-        remove = [k for k, attr in (("patches", "remove_patches"), ("cheats", "remove_cheats"), ("textures", "remove_textures"))
+        remove = [k for k, attr in (("patches", "remove_patches"), ("cheats", "remove_cheats"))
                   if getattr(self, attr, None) is not None and getattr(self, attr).isChecked()]
+        tex_action, tex_value = self._tex_choice()
+        if tex_action == "remove":
+            remove.append("textures")
         return {"patches": patches, "cheats": cheats,
                 "cheatsOverwrite": bool(self.cheats_overwrite_cb and self.cheats_overwrite_cb.isChecked()),
-                "texture": self.texture_list.currentRow() - 1,
-                "texturesOverwrite": bool(self.textures_overwrite_cb and self.textures_overwrite_cb.isChecked()),
-                "textureLink": (self.texture_link_cb.property("serial") if self.texture_link_cb is not None
-                                and self.texture_link_cb.isChecked() else ""),
+                "texture": tex_value if tex_action == "download" else -1,
+                "texturesOverwrite": tex_action == "download" and bool(self.o.get("textures_installed")),
+                "textureLink": tex_value if tex_action == "link" else "",
                 "remove": remove, "fixes": [k for k, cb in self.fix_boxes.items() if cb.isChecked()],
                 "graphics": self.graphics_form.values() if self.graphics_form else None}
+
+
+def _texture_source(t: dict) -> Tuple[str, str]:
+    """(short label, badge colour) for how a pack gets onto this PC."""
+    if t.get("paid"):
+        return "Paid", theme.COLOR_WARNING
+    if t.get("ai_upscale"):
+        return "Made on this PC", theme.COLOR_ACCENT
+    if t.get("manual_url"):
+        return "Download window", theme.CLASSIC["muted"]
+    return "Downloads directly", theme.COLOR_SUCCESS
+
+
+def _texture_where(t: dict) -> str:
+    """Where a pack comes from, in words."""
+    if t.get("paid"):
+        return "Opens the creator's page"
+    if t.get("ai_upscale"):
+        return "Upscales the textures PCSX2 dumped while you played"
+    url = t.get("mega_url") or t.get("direct_url") or t.get("page_url") or t.get("manual_url") or ""
+    host = re.sub(r"^www\.", "", urlparse(url).netloc) if url else ""
+    if t.get("github_repo"):
+        return f"GitHub \u00b7 {t['github_repo']}" + (f" \u00b7 {t['stars']}\u2605" if t.get("stars") else "")
+    if t.get("archive_org_id"):
+        return f"Internet Archive \u00b7 {t['archive_org_id']}"
+    if t.get("mega_url"):
+        return "MEGA"
+    if t.get("manual_url"):
+        return f"From {host}: click its download button in PCTX's window and PCTX installs it" if host else \
+            "Opens in PCTX's download window"
+    return host
 
 
 def texture_candidate_label(t: dict) -> str:
