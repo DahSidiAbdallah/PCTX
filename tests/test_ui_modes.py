@@ -294,7 +294,7 @@ def test_enhancements_dialog_starts_from_the_recommendation_and_returns_a_select
 def test_enhancements_dialog_without_anything_found_still_works(window):
     dlg = main.EnhancementsDialog(main.GameEntry(serial="SLUS-1", title="X"), _options(), parent=window)
     assert dlg.selection() == {"patches": {}, "cheats": [], "cheatsOverwrite": False, "texture": -1,
-                               "texturesOverwrite": False, "remove": [], "fixes": [], "graphics": None}
+                               "texturesOverwrite": False, "textureLink": "", "remove": [], "fixes": [], "graphics": None}
     assert not dlg.btn_rec.isEnabled()
 
 

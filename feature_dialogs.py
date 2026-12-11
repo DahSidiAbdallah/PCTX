@@ -5,6 +5,7 @@ LibraryView (main.py) and runs on its worker threads; these are only the UI."""
 from __future__ import annotations
 
 import os
+import re
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -872,3 +873,145 @@ class ChdDialog(QDialog):
         self.note.setText("Done." if not self._cancel else "Stopped.")
         self.lib._save_library()
         self.lib._refresh_library(clear_status=True)
+
+
+# =========================================================================== crash doctor
+class CrashDoctorDialog(QDialog):
+    """Why PCSX2 crashed, one-click fixes, and what's hooked into PCSX2."""
+    DRIVER_PAGES = {"NVIDIA": "https://www.nvidia.com/drivers", "AMD": "https://www.amd.com/support",
+                    "Intel": "https://www.intel.com/content/www/us/en/support/detect.html"}
+
+    def __init__(self, lib, game=None, report: Optional[str] = None, parent=None):
+        import crashdoctor
+        super().__init__(parent or lib.window())
+        self.cd, self.lib, self.game = crashdoctor, lib, game
+        t = lib.parent.settings_tab
+        self.exe, self.data_dir = t.pcsx2_exe.text().strip(), t.user_dir.text().strip()
+        self.setWindowTitle("Troubleshoot PCSX2")
+        self.resize(760, 640)
+        lay = QVBoxLayout(self)
+        self.reports = crashdoctor.crash_reports(self.data_dir)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Crash:"))
+        self.pick = QComboBox()
+        for p in self.reports:
+            r = crashdoctor.parse_report(p)
+            d = crashdoctor.diagnose(r, crashdoctor.scan(self.exe)) if r else None
+            self.pick.addItem(f"{r.label} \u00b7 {d.title}" if d else os.path.basename(p), p)
+        if report and self.pick.findData(report) >= 0:
+            self.pick.setCurrentIndex(self.pick.findData(report))
+        row.addWidget(self.pick, 1)
+        lay.addLayout(row)
+        self.pick.setVisible(bool(self.reports))
+        self.body = QVBoxLayout()
+        lay.addLayout(self.body)
+        lay.addWidget(_title("What's hooked into PCSX2"))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        self.hooks_box = QVBoxLayout(inner)
+        self.hooks_box.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(inner)
+        lay.addWidget(scroll, 1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close, 0, Qt.AlignRight)
+        self.pick.currentIndexChanged.connect(lambda _i: self._refresh())
+        self._refresh()
+
+    def _clear(self, box):
+        while box.count():
+            it = box.takeAt(0)
+            w = it.widget()
+            if w:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+    def _refresh(self):
+        cd = self.cd
+        self.hooks = cd.scan(self.exe)
+        self._clear(self.body)
+        path = self.pick.currentData()
+        if not path:
+            self.body.addWidget(_status(True, "PCSX2 hasn't left any crash reports."))
+        else:
+            r = cd.parse_report(path)
+            renderer = self.lib.game_renderer(self.game.serial) if self.game else ""
+            d = cd.diagnose(r, self.hooks, renderer, self.lib.skip_layers_for(self.game.serial) if self.game else ())
+            self.body.addWidget(_title(d.title))
+            if self.game:
+                self.body.addWidget(_muted(f"Fixes below apply to {self.game.title or self.game.serial}."))
+            self.body.addWidget(QLabel(d.text, wordWrap=True))
+            for f in d.fixes:
+                if f.kind in ("renderer", "reset_game") and not self.game:
+                    continue
+                b = QPushButton(f.label + ("  (recommended)" if f.recommended else ""))
+                if f.recommended:
+                    b.setObjectName(theme.OBJ_SUCCESS_BUTTON)
+                b.clicked.connect(lambda _c=False, f=f: self._apply(f))
+                self.body.addWidget(b, 0, Qt.AlignLeft)
+                if f.detail:
+                    self.body.addWidget(_muted("     " + f.detail))
+        self._clear(self.hooks_box)
+        skip_all = set(self.lib.skip_layers_for(""))
+        for l in self.hooks.layers:
+            if l.driver or not l.disable_env:
+                continue
+            the = "" if l.label == "ReShade" else "the "
+            cb = QCheckBox(f"Start PCSX2 without {the}{l.label} (all games, when started from PCTX)")
+            cb.setChecked(l.name in skip_all)
+            cb.toggled.connect(lambda on, n=l.name: self.lib.set_skip_layer("*", n, on))
+            self.hooks_box.addWidget(cb)
+        for a in self.hooks.addons + self.hooks.addons_off:
+            on = not re.search(r"\.off\d*$", a)
+            base = re.sub(r"\.off\d*$", "", os.path.basename(a))
+            cb = QCheckBox(f"ReShade add-on: {base}" + ("" if on else " (turned off)"))
+            cb.setChecked(on)
+            cb.toggled.connect(lambda v, a=a: self._toggle_addon(a, v))
+            self.hooks_box.addWidget(cb)
+        if not self.hooks.layers and not self.hooks.addons:
+            self.hooks_box.addWidget(_status(True, "Nothing extra is hooked into PCSX2."))
+        self.hooks_box.addStretch(1)
+
+    def _toggle_addon(self, path, on):
+        try:
+            self.cd.enable_file(path) if on else self.cd.disable_file(path)
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't change it", f"{e}\n\nIs PCSX2 still running?")
+        QTimer.singleShot(0, self._refresh)
+
+    def _apply(self, f):
+        import enhancements as enh
+        lib, g = self.lib, self.game
+        if f.kind == "disable_file":
+            if QMessageBox.question(self, "Turn off add-on", f"Rename {os.path.basename(f.value)} so ReShade "
+                                    "skips it? You can turn it back on here.") != QMessageBox.Yes:
+                return
+            self._toggle_addon(f.value, False)
+            return
+        if f.kind == "skip_layer":
+            lib.set_skip_layer(g.serial if g else "*", f.value, True)
+            done = "Done. PCTX will start this game without it."
+        elif f.kind in ("renderer", "reset_game"):
+            path, err = lib.graphics_path(g.serial)
+            if err:
+                QMessageBox.warning(self, "Can't change settings", err)
+                return
+            if f.kind == "renderer":
+                enh.set_graphics(path, {"Renderer": f.value})
+            else:
+                enh.set_graphics(path, {o["key"]: None for o in enh.GRAPHICS_OPTIONS})
+            done = "Saved. It applies the next time the game starts."
+        elif f.kind == "update_driver":
+            gpu = hardware.best_gpu()
+            url = next((u for k, u in self.DRIVER_PAGES.items() if gpu and k.lower() in gpu.name.lower()),
+                       self.DRIVER_PAGES["NVIDIA"])
+            QDesktopServices.openUrl(QUrl(url))
+            return
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(f.value))
+            return
+        QMessageBox.information(self, "Troubleshoot PCSX2", done)
+        self._refresh()

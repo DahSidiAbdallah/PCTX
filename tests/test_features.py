@@ -51,8 +51,11 @@ def test_readiness_needs_exe_and_bios(tmp_path):
 
 
 def test_launch_command():
-    assert pcsx2_setup.launch_command("p.exe", "g.iso", fullscreen=True, batch=True) == \
-        ["p.exe", "-fullscreen", "-batch", "--", "g.iso"]
+    assert pcsx2_setup.launch_command("p.exe", r"C:\g.iso", fullscreen=True, batch=True) == \
+        ["p.exe", "-fullscreen", "-batch", "--", r"C:\g.iso"]
+    # mixed slashes from the library become a plain Windows path for PCSX2
+    assert pcsx2_setup.launch_command("p.exe", "D:/Isos and Roms/PS2 games\\Astro Boy.iso")[-1] == \
+        r"D:\Isos and Roms\PS2 games\Astro Boy.iso"
 
 
 # ---------------------------------------------------------------- hardware + presets

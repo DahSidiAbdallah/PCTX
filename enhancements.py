@@ -364,7 +364,7 @@ class Recommendation:
     summary: List[str] = field(default_factory=list)
 
 
-def recommend(patch_files: List[dict], textures: List[dict]) -> Recommendation:
+def recommend(patch_files: List[dict], textures: List[dict], textures_installed: bool = False) -> Recommendation:
     """The "just make it better" preset: every recommended patch group (widescreen,
     no-interlacing, fixes) from the file that matches the disc, and the best
     texture pack if it's verified or a likely match. Cheats are never recommended."""
@@ -377,7 +377,8 @@ def recommend(patch_files: List[dict], textures: List[dict]) -> Recommendation:
             rec.patches[i] = names
             kinds = sorted({KIND_LABEL[g.kind] for g in patch_files[i]["groups"] if g.recommended})
             rec.summary.append(", ".join(kinds) + " patch" + ("es" if len(names) > 1 else ""))
-    for i, t in enumerate(textures):
+    # A pack that's already there is kept: nothing to recommend downloading.
+    for i, t in enumerate([] if textures_installed else textures):
         # only something PCTX can download and install by itself
         if t.get("manual_url") or t.get("ai_upscale"):
             continue

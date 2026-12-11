@@ -13,6 +13,7 @@ Folder layout (confirmed against PCSX2's own GSTextureReplacements.cpp):
   <textures_dir>/<serial>/replacements/  -- PCSX2 loads replacement textures from here
 """
 import os
+import shutil
 import zipfile
 from typing import Callable, Optional, Tuple
 
@@ -140,3 +141,81 @@ def upscale_textures(exe_path: str, src_dir: str, dst_dir: str, scale: int = 4,
         return False, "Upscale timed out (30 min limit)."
     except Exception as e:
         return False, f"Upscale error: {e}"
+
+
+# ---------------------------------------------------------------- installed packs
+_IGNORED_SUBDIRS = {TEXTURE_REPLACEMENT_SUBDIR.lower(), TEXTURE_DUMP_SUBDIR.lower()}
+
+
+def is_link(path: str) -> bool:
+    """A junction or symlink (a pack shared from another version of the game)."""
+    try:
+        return os.path.islink(path) or bool(getattr(os.path, "isjunction", lambda _p: False)(path)) or \
+            (os.path.isdir(path) and os.path.realpath(path).lower() != os.path.abspath(path).lower())
+    except OSError:
+        return False
+
+
+def pack_info(textures_dir: str, serial: str) -> dict:
+    """What's installed for this serial: file count, size, where it really
+    lives (when it's linked from another version), and any alternate-style
+    folders a pack ships next to `replacements` (PCSX2 ignores those)."""
+    root = os.path.join(textures_dir, serial)
+    rep = replacement_textures_dir(textures_dir, serial)
+    files = size = 0
+    if os.path.isdir(rep):
+        for r, _d, fs in os.walk(rep):
+            for f in fs:
+                files += 1
+                try:
+                    size += os.path.getsize(os.path.join(r, f))
+                except OSError:
+                    pass
+    variants = sorted(d for d in (os.listdir(root) if os.path.isdir(root) else [])
+                      if d.lower() not in _IGNORED_SUBDIRS and os.path.isdir(os.path.join(root, d)))
+    linked = ""
+    if is_link(rep):
+        linked = os.path.basename(os.path.dirname(os.path.realpath(rep)))
+    return {"files": files, "bytes": size, "variants": variants, "linked_from": linked}
+
+
+def _empty_tree(path: str) -> bool:
+    return all(not fs for _r, _d, fs in os.walk(path))
+
+
+def link_pack(textures_dir: str, from_serial: str, to_serial: str) -> str:
+    """Let `to_serial` use the pack installed for `from_serial` through a
+    directory junction: no copy, no extra space, no admin rights. Returns the
+    link's path. Refuses to touch a `replacements` folder that has files."""
+    src = replacement_textures_dir(textures_dir, from_serial)
+    dst = replacement_textures_dir(textures_dir, to_serial)
+    if not os.path.isdir(src):
+        raise FileNotFoundError(src)
+    if os.path.lexists(dst):
+        if is_link(dst):
+            remove_pack_dir(dst)
+        elif _empty_tree(dst):
+            shutil.rmtree(dst)
+        else:
+            raise FileExistsError(f"{dst} already has textures in it")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        import _winapi
+        _winapi.CreateJunction(os.path.realpath(src), dst)
+    except (ImportError, AttributeError, OSError):
+        os.symlink(os.path.realpath(src), dst, target_is_directory=True)
+    return dst
+
+
+def remove_pack_dir(path: str) -> None:
+    """Remove an installed pack's `replacements` folder. If it's a link to
+    another version's pack, only the link goes -- never the pack itself."""
+    if not os.path.lexists(path):
+        return
+    if is_link(path):
+        try:
+            os.unlink(path)
+        except OSError:
+            os.rmdir(path)
+        return
+    shutil.rmtree(path, ignore_errors=True)

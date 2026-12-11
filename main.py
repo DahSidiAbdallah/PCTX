@@ -189,6 +189,7 @@ from cheat_online import fetch_and_cache_cheats
 import achievements
 import chd
 import controllers
+import crashdoctor
 import gamehacking
 import hardware
 import mega
@@ -222,7 +223,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -554,6 +555,14 @@ _REGION_BY_PREFIX = {
     "SLPS": "NTSC-J", "SLPM": "NTSC-J", "SCPS": "NTSC-J", "SCAJ": "NTSC-J",
     "SLKA": "NTSC-K", "SCKA": "NTSC-K",
 }
+
+
+_REGION_NAME = {"NTSC-U": "USA", "PAL": "Europe", "NTSC-J": "Japan", "NTSC-K": "Korea"}
+
+
+def region_name(serial: str) -> str:
+    """'USA', 'Europe', ... for a serial ('' if unknown)."""
+    return _REGION_NAME.get(region_for_serial(serial), "")
 
 
 def region_for_serial(serial: str) -> str:
@@ -6327,13 +6336,14 @@ class EnhancementsDialog(QDialog):
         super().__init__(parent)
         self.o = o
         self.game = game
-        self.setWindowTitle(f"Enhancements · {game.title or game.serial}")
+        name = parent.display_title(game) if hasattr(parent, "display_title") else (game.title or game.serial)
+        self.setWindowTitle(f"Enhancements · {name}")
         self.resize(760, 640)
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
 
         # ---- header ----
-        head = QLabel(f"<span style='font-size:15pt; font-weight:600'>{html.escape(game.title or game.serial)}</span>")
+        head = QLabel(f"<span style='font-size:15pt; font-weight:600'>{html.escape(name)}</span>")
         lay.addWidget(head)
         crc_note = ("read from your disc image" if game.crc_source == 'disc'
                     else f"from {game.crc_source}" if game.crc else "unknown")
@@ -6501,7 +6511,9 @@ class EnhancementsDialog(QDialog):
         tex = self.o["textures"]
         self.texture_list = QListWidget()
         self.textures_overwrite_cb = None
-        self.texture_list.addItem(QListWidgetItem("Don't install a texture pack"))
+        first = ("Keep the installed pack" if self.o.get("textures_installed") else
+                 "Don't download a pack" if self.o.get("texture_elsewhere") else "Don't install a texture pack")
+        self.texture_list.addItem(QListWidgetItem(first))
         for t in tex:
             conf = enhancements.CONFIDENCE_LABEL.get(t.get("confidence"), "")
             it = QListWidgetItem(f"{texture_candidate_label(t)}      [{conf}]" if conf else texture_candidate_label(t))
@@ -6512,10 +6524,39 @@ class EnhancementsDialog(QDialog):
             it.setToolTip(t.get("description") or t.get("url") or "")
             self.texture_list.addItem(it)
         self.texture_list.setCurrentRow(0)
+        pack = self.o.get("texture_pack")
+        self.texture_link_cb = None
+        if pack is not None:
+            box = QFrame()
+            box.setObjectName("recommendBox")
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(12, 8, 12, 8)
+            name = f"\u201c{html.escape(pack['name'])}\u201d " if pack.get("name") else ""
+            gb = pack["bytes"] / 1e9
+            size = f"{gb:.1f} GB" if gb >= 0.1 else f"{pack['bytes'] / 1e6:.0f} MB"
+            head = QLabel(f"<b>Installed:</b> {name}{pack['files']:,} textures, {size}"
+                          + (f", shared from the pack installed for {html.escape(pack['linked_from'])}"
+                             if pack.get("linked_from") else ""))
+            head.setWordWrap(True)
+            bl.addWidget(head)
+            if pack.get("variants"):
+                bl.addWidget(self._note("This pack also comes with: " + ", ".join(pack["variants"]) + ". PCSX2 only "
+                                        "loads what's in \"replacements\"; copy a variant's files in there to use it."))
+            v.addWidget(box)
+        for other in self.o.get("texture_elsewhere") or []:
+            gb = other["bytes"] / 1e9
+            self.texture_link_cb = QCheckBox(
+                f"Use the pack installed for the {other['label']} ({other['files']:,} textures, {gb:.1f} GB)")
+            self.texture_link_cb.setProperty("serial", other["serial"])
+            v.addWidget(self.texture_link_cb)
+            v.addWidget(self._note("PCSX2 only loads a pack from the folder of the disc you play. PCTX links this "
+                                   "version to that pack: no download and no extra space. Versions of a game usually "
+                                   "share their textures, but not always."))
+            break
         if tex:
             v.addWidget(self._note("Best matches first. Verified packs are hand-checked; search results are ranked by how "
                                    "closely they match this game, and unrelated hits are hidden."))
-        else:
+        elif pack is None and not self.texture_link_cb:
             v.addWidget(self._note("No texture pack was found for this game. If you turn on \"Dump textures while "
                                    "playing\" in Settings and play for a while, PCTX can AI-upscale the game's own textures."))
         v.addWidget(self.texture_list, 1)
@@ -6578,6 +6619,8 @@ class EnhancementsDialog(QDialog):
                     on = name in rec.patches.get(fi, []) or (name == "*" and fi in rec.patches)
                     it.setCheckState(0, Qt.Checked if on else Qt.Unchecked)
         self.texture_list.setCurrentRow(rec.texture + 1 if rec.texture >= 0 else 0)
+        if self.texture_link_cb is not None:
+            self.texture_link_cb.setChecked(True)
 
     def selection(self) -> dict:
         patches: Dict[int, List[str]] = {}
@@ -6596,6 +6639,8 @@ class EnhancementsDialog(QDialog):
                 "cheatsOverwrite": bool(self.cheats_overwrite_cb and self.cheats_overwrite_cb.isChecked()),
                 "texture": self.texture_list.currentRow() - 1,
                 "texturesOverwrite": bool(self.textures_overwrite_cb and self.textures_overwrite_cb.isChecked()),
+                "textureLink": (self.texture_link_cb.property("serial") if self.texture_link_cb is not None
+                                and self.texture_link_cb.isChecked() else ""),
                 "remove": remove, "fixes": [k for k, cb in self.fix_boxes.items() if cb.isChecked()],
                 "graphics": self.graphics_form.values() if self.graphics_form else None}
 
@@ -7547,6 +7592,8 @@ class LibraryView(QWidget):
                                      "Newer patches, cheats and texture packs for what's installed")
         self.act_backups = self._act("Save Backups…", "folder", self.open_save_backups, None,
                                      "Back up or restore the selected game's saves")
+        self.act_doctor = self._act("Troubleshoot PCSX2…", "settings", lambda: self.open_doctor(), None,
+                                    "Why PCSX2 crashed, and what's hooked into it (ReShade, overlays)")
         self.act_chd = self._act("Shrink Disc Images (CHD)…", "folder", self.open_chd, None,
                                  "Convert disc images to CHD, which PCSX2 plays directly and takes less space")
         self.act_cheats = self._act("Cheat Editor", "cheats", self._open_in_cheats, None,
@@ -8001,7 +8048,7 @@ class LibraryView(QWidget):
                 cheats, textures = self._status_for(g)
                 p = g.serial.upper() in patched
                 self._add_table_row(g, cheats, textures, p, stats[g.serial])
-                it = QListWidgetItem(self._grid_icon(g), g.title or g.serial)
+                it = QListWidgetItem(self._grid_icon(g), self.display_title(g))
                 it.setData(Qt.UserRole, g.serial)
                 it.setData(CoverGridDelegate.FLAGS_ROLE, (p, cheats, textures, g.serial in self.meta.favorites))
                 it.setToolTip(f"{g.title or g.serial}\n{g.serial}")
@@ -8428,8 +8475,12 @@ class LibraryView(QWidget):
                              daemon=True).start()
         cmd = pcsx2_setup.launch_command(exe, game.source_path, fullscreen=t.opt_fullscreen.isChecked(),
                                          batch=t.opt_batch.isChecked())
+        env = None
+        skip = self.skip_layers_for(game.serial)
+        if skip:
+            env = crashdoctor.launch_env(skip, crashdoctor.scan(exe))
         try:
-            proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe))
+            proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe), env=env)
         except Exception as e:
             self._notify(f"Couldn't start PCSX2: {e}", "Launch failed", warn=True)
             return
@@ -8439,6 +8490,54 @@ class LibraryView(QWidget):
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.bp.show_toast(f"Starting {game.title or game.serial}…")
         self._refresh_timer.start()
+
+    # ---- crashes ----
+    def skip_layers_for(self, serial: str) -> List[str]:
+        """Vulkan layers to switch off when starting this game (its own choice
+        plus the all-games one)."""
+        try:
+            d = json.loads(app_settings().value("play/skip_layers", "{}", str) or "{}")
+        except ValueError:
+            d = {}
+        return list(dict.fromkeys((d.get(serial) or []) + (d.get("*") or [])))
+
+    def set_skip_layer(self, key: str, layer: str, on: bool):
+        """key: a serial, or "*" for every game."""
+        try:
+            d = json.loads(app_settings().value("play/skip_layers", "{}", str) or "{}")
+        except ValueError:
+            d = {}
+        cur = [x for x in d.get(key, []) if x != layer] + ([layer] if on else [])
+        if cur:
+            d[key] = cur
+        else:
+            d.pop(key, None)
+        app_settings().setValue("play/skip_layers", json.dumps(d))
+
+    def game_renderer(self, serial: str) -> str:
+        """The renderer PCSX2 uses for this game: its own setting, else the global one."""
+        path, err = self.graphics_path(serial) if serial in self.games else ("", "no game")
+        if not err and os.path.isfile(path):
+            v = pcsx2_setup.read_ini_value(path, "EmuCore/GS", "Renderer")
+            if v not in (None, ""):
+                return v.strip()
+        ini = self.parent.settings_tab._ini_path()
+        return (pcsx2_setup.read_ini_value(ini, "EmuCore/GS", "Renderer") or "-1").strip() if ini else "-1"
+
+    def _pcsx2_crashed(self, serial: str, report: str):
+        g = self.games.get(serial)
+        name = (g.title or serial) if g else "the game"
+        if self.ui_mode == theme.MODE_BIG_PICTURE:
+            self.bp.show_toast(f"PCSX2 crashed while running {name}. Switch to the desktop window to see "
+                               "why and how to fix it (Tools > Troubleshoot PCSX2).")
+            return
+        self.open_doctor(serial, report)
+
+    def open_doctor(self, serial: Optional[str] = None, report: Optional[str] = None):
+        serial = serial or self._selected_serial
+        feature_dialogs.CrashDoctorDialog(self, self.games.get(serial) if serial else None, report).exec()
+        if hasattr(self, "details"):
+            self.details.show_game(self._selected_game())
 
     def _backup_saves(self, game: GameEntry, data_dir: str, reason: str):
         try:
@@ -8459,6 +8558,10 @@ class LibraryView(QWidget):
         self._running = None
         self._play_timer.stop()
         self.meta.record_session(serial, started, time.time())
+        data_dir = self.parent.settings_tab.user_dir.text().strip()
+        crashes = crashdoctor.crash_reports(data_dir, since=started - 2)
+        if crashes:
+            QTimer.singleShot(400, lambda: self._pcsx2_crashed(serial, crashes[0]))
         self._refresh_timer.start()
         if hasattr(self, "details") and serial == self._selected_serial:
             self.details.show_game(self._selected_game())
@@ -8598,7 +8701,7 @@ class LibraryView(QWidget):
         graphics = [o for o in enhancements.graphics_state(gs) if o["value"] is not None] if gs else []
         now = time.time()
         return {
-            "serial": g.serial, "title": g.title or g.serial, "region": region_for_serial(g.serial),
+            "serial": g.serial, "title": self.display_title(g), "region": region_for_serial(g.serial),
             "crc": g.crc or "", "crcSource": g.crc_source or "",
             "file": os.path.basename(g.source_path) if g.source_path else "",
             "launchable": self._can_launch(g), "favorite": g.serial in self.meta.favorites,
@@ -9163,7 +9266,8 @@ class LibraryView(QWidget):
         Returns (candidates best-first, log_lines, already_installed)."""
         existing_dir = texture_upscale.replacement_textures_dir(textures_dir, game.serial) if textures_dir else ''
         already_installed = bool(existing_dir and os.path.isdir(existing_dir) and os.listdir(existing_dir))
-        log = ["A pack is already installed; searched anyway so you can replace it."] if already_installed else []
+        log = ["A pack is already installed, so PCTX keeps it. Listed packs are only there if you want to "
+               "replace it."] if already_installed else []
 
         curated = [dict(c, verified=c.get('verified', True)) for c in get_texture_pack_options(game.serial)]
         log.append(f"Curated list: {len(curated)} verified pack(s)." if curated else "Curated list: no entry for this game.")
@@ -9206,6 +9310,8 @@ class LibraryView(QWidget):
             log.append("Online search: skipped, a listed pack is already available.")
         elif not online_search:
             log.append("Online search: skipped (quick check).")
+        elif already_installed:
+            log.append("Online search: skipped, a pack is already installed.")
         elif requests is None:
             log.append("Online search: skipped (requests isn't installed).")
         else:
@@ -9300,7 +9406,14 @@ class LibraryView(QWidget):
         foreign = bool(cheat_file and os.path.isfile(cheat_file) and "Generated by PCTX" not in
                        open(cheat_file, encoding="utf-8", errors="ignore").read(4096))
 
-        rec = enhancements.recommend(patches, textures)
+        rec = enhancements.recommend(patches, textures, textures_installed)
+        tdir = dirs.get("textures_dir") or ""
+        pack = texture_upscale.pack_info(tdir, game.serial) if (textures_installed and tdir) else None
+        if pack is not None:
+            pack["name"] = (self.installed_packs().get(game.serial) or {}).get("name", "")
+        elsewhere = [] if textures_installed else self.packs_for_other_versions(game, tdir)
+        if elsewhere and not rec.texture >= 0:
+            rec.summary.append(f"Texture pack: the one installed for the {elsewhere[0]['label']}")
         checks = enhancements.health_checks(
             crc=game.crc, crc_source=game.crc_source or "", has_ini=has_ini, ini_flags=flags,
             cheats_installed=cheats_installed, cheats_enabled=sum(1 for c in cheats if c["enabled"]),
@@ -9312,6 +9425,7 @@ class LibraryView(QWidget):
         return dict(dirs, cheats=cheats, cheat_note=cheat_note, cheats_installed=cheats_installed, cheats_foreign=foreign,
                     textures=textures, textures_installed=textures_installed, patches=patches, log=log,
                     game_settings=gs, flags=flags, recommendation=rec, checks=checks,
+                    texture_pack=pack, texture_elsewhere=elsewhere,
                     graphics=enhancements.graphics_state(gs, ini) if gs else None), None
 
     def _run_task(self, fn, on_done, on_progress=None, busy=True):
@@ -9448,17 +9562,26 @@ class LibraryView(QWidget):
         textures = o["textures"]
         tex_i = sel.get("texture", -1)
         entry = textures[tex_i] if isinstance(tex_i, int) and 0 <= tex_i < len(textures) else None
+        link_from = sel.get("textureLink") or ""
         if "textures" in remove:
             d = texture_upscale.replacement_textures_dir(o["textures_dir"], game.serial)
-            if os.path.isdir(d):
-                shutil.rmtree(d, ignore_errors=True)
-            results.append("Texture pack: removed.")
+            linked = texture_upscale.is_link(d)
+            texture_upscale.remove_pack_dir(d)
+            results.append("Texture pack: unlinked (the other version's pack is untouched)." if linked
+                           else "Texture pack: removed.")
+        elif link_from and not o["textures_installed"]:
+            try:
+                texture_upscale.link_pack(o["textures_dir"], link_from, game.serial)
+                results.append(f"Texture pack: now shares the pack installed for {link_from}, without copying it.")
+                turn_on("LoadTextureReplacements", "Load texture replacements")
+            except OSError as e:
+                results.append(f"Texture pack: couldn't share {link_from}'s pack -- {e}")
         elif entry:
             if o["textures_installed"] and not sel.get("texturesOverwrite"):
                 results.append("Texture pack: one is already installed; left unchanged.")
             else:
                 if o["textures_installed"]:
-                    shutil.rmtree(texture_upscale.replacement_textures_dir(o["textures_dir"], game.serial), ignore_errors=True)
+                    texture_upscale.remove_pack_dir(texture_upscale.replacement_textures_dir(o["textures_dir"], game.serial))
                 line = self._install_texture_entry(game, o["textures_dir"], entry, progress, followups)
                 results.append(line.replace("Textures:", "Texture pack:", 1))
                 if "installed" in line.lower() or "upscaled" in line.lower():
@@ -10106,6 +10229,39 @@ class LibraryView(QWidget):
                 json.dump(data, f, indent=1)
             os.replace(tmp, self._packs_file())
 
+    def same_game_versions(self, game: GameEntry) -> List[GameEntry]:
+        """Other library entries for the same game (another region or revision)."""
+        key = re.sub(r"[^a-z0-9]", "", (game.title or "").lower())
+        if not key:
+            return []
+        return [g for g in self.games.values() if g.serial != game.serial
+                and re.sub(r"[^a-z0-9]", "", (g.title or "").lower()) == key]
+
+    def version_label(self, g: GameEntry) -> str:
+        r = region_name(g.serial)
+        return f"{r} version ({g.serial})" if r else f"version {g.serial}"
+
+    def packs_for_other_versions(self, game: GameEntry, textures_dir: str) -> List[dict]:
+        """Texture packs installed for another version of this game."""
+        out = []
+        for g in self.same_game_versions(game):
+            if not textures_dir:
+                break
+            d = texture_upscale.replacement_textures_dir(textures_dir, g.serial)
+            if os.path.isdir(d) and not texture_upscale.is_link(d) and os.listdir(d):
+                info = texture_upscale.pack_info(textures_dir, g.serial)
+                if info["files"]:
+                    out.append(dict(info, serial=g.serial, label=self.version_label(g)))
+        return out
+
+    def display_title(self, g: GameEntry) -> str:
+        """The title, plus the region when the library has the game more than once."""
+        t = g.title or g.serial
+        if self.same_game_versions(g):
+            r = region_name(g.serial)
+            return f"{t} ({r})" if r else f"{t} ({g.serial})"
+        return t
+
     def _install_ai_upscale(self, game: GameEntry, textures_dir: str, progress=None) -> str:
         """Batch-upscale whatever PCSX2 has already dumped for this game (its
         own "Dump Textures" graphics option) with Real-ESRGAN, writing the
@@ -10573,7 +10729,7 @@ class MainWindow(QMainWindow):
         for a in (lv.act_launch, lv.act_install, lv.act_graphics, lv.act_backups):
             m.addAction(a)
         m.addSeparator()
-        for a in (lv.act_setup_all, lv.act_patch_all, lv.act_updates, lv.act_chd):
+        for a in (lv.act_setup_all, lv.act_patch_all, lv.act_updates, lv.act_chd, lv.act_doctor):
             m.addAction(a)
         m.addSeparator()
         for a in (lv.act_folder, lv.act_remove):

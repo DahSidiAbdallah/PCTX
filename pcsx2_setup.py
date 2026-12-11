@@ -234,7 +234,10 @@ def launch_command(exe: str, disc: str, fullscreen: bool = False, batch: bool = 
         cmd.append("-fastboot")
     elif fast_boot is False:
         cmd.append("-slowboot")
-    cmd += ["--", disc]
+    # Library paths can mix slashes (D:/Games\x.iso). PCSX2 opens files
+    # through Windows' long-path form, which doesn't turn / into \, so
+    # it would say the file doesn't exist.
+    cmd += ["--", os.path.abspath(os.path.normpath(disc))]
     return cmd
 
 

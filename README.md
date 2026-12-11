@@ -32,6 +32,8 @@ Some things that save time across the whole library:
 - **Check for Updates** finds newer patches, new cheats and changed texture-pack downloads for what you've installed. PCTX also checks quietly once a week.
 - **Save backups**: each time you start a game, PCTX copies the memory cards and that game's save states first. Restoring one backs up what's there now, so it can be undone.
 - **Shrink Disc Images** converts `.iso` and `.bin` files to CHD with MAME's `chdman`, checks each one, and only then moves the original to the Recycle Bin.
+- **When PCSX2 crashes**, PCTX reads PCSX2's crash report and tells you what caused it: a ReShade add-on, ReShade itself, an overlay (Steam, NVIDIA, RivaTuner, Discord, OBS), the graphics driver or PCSX2. Then it offers fixes in one click, like starting that game without ReShade (nothing on disk changes), turning off just the add-on that crashed, or switching the game to another renderer. **Tools > Troubleshoot PCSX2** also lists everything hooked into PCSX2 on your PC.
+- **What you already have is respected**: texture packs, cheats, patches and per-game settings already in PCSX2's folders are detected, kept, and never downloaded again unless you choose to replace them. If you have a game in two versions (say Europe and USA) and a pack for one of them, PCTX can share it with the other without copying it.
 - **RetroAchievements**: add your username and web API key in Settings and each game's page shows its achievements and your progress.
 
 You can also mark favorites, group games into your own collections, and search or sort the library.
