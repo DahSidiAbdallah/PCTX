@@ -47,12 +47,29 @@ PCTX doesn't host anything itself. It pulls from these places and puts the resul
 - **Patches** (widescreen, no-interlacing, 60 FPS, bug fixes): PCSX2's official [patches repository](https://github.com/PCSX2/pcsx2_patches).
 - **Cheats**: [GameHacking.org](https://gamehacking.org), the biggest PS2 code database, plus two community `.pnach` collections on GitHub and a built-in list. Duplicates are merged.
 - **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain install in one go, including `.zip`, `.7z` and `.rar`. MediaFire, forum threads and similar pages go through PCTX's download window. Paid packs link to the creator's page.
+- **AI upscaling** (optional): [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), downloaded the first time you use it. See [below](#ai-upscaled-textures-optional).
 - **Compatibility and known fixes**: PCSX2's game database (`GameIndex.yaml`).
 - **Covers**: the [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) collection.
 - **Achievements**: [RetroAchievements](https://retroachievements.org), with your own account and key.
 - **CHD conversion**: `chdman` from [MAME](https://www.mamedev.org/release.html), which you download yourself.
 
-Everything is cached, so the app only goes online when it needs something new.
+Results are cached, so PCTX mostly goes online when it needs something new, plus a quiet weekly check for updates. It has no analytics or tracking, and it doesn't upload your games, saves or textures. To find things, it does send game titles or serials to the sites above, and your RetroAchievements username and key go to RetroAchievements if you add them.
+
+## AI-upscaled textures (optional)
+
+If nobody has made a texture pack for a game, PCTX can make one from the game's own textures. It uses [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), a separate open-source AI upscaler by Xintao Wang and contributors. All credit for the upscaling goes to them.
+
+It's off unless you ask for it:
+
+1. Turn on **Dump textures while playing** in PCTX's Settings. This is a PCSX2 option that saves a game's original textures to your disk as you play. It's off by default, and it slows PCSX2 down, so turn it off again when you're done.
+2. Play the game for a while. Only the textures PCSX2 saved can be upscaled.
+3. Open **Enhancements > Texture Packs**, choose **AI upscale of your own dumped textures (Real-ESRGAN)** and hit **Apply**.
+
+The first time you do this, PCTX downloads Real-ESRGAN from its GitHub releases page and keeps it in `.pcsx2_manager_tools` in your user folder. The upscaling runs on your own graphics card, and the results go in PCSX2's `textures/<serial>/replacements` folder. Your textures are never uploaded.
+
+**Use recommended** never picks this option. AI upscaling can also get text, faces and fine patterns wrong, so a pack made by hand will usually look better. To undo it, choose **Remove it** in the same tab.
+
+## Classic and Big Picture
 
 There are two ways to use it. Classic is a normal desktop window, laid out a lot like PCSX2's own game list. Big Picture is a fullscreen mode made for a controller and a TV, with an on-screen keyboard for search. Press **F11** to switch between them.
 
