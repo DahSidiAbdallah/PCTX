@@ -1,34 +1,91 @@
 """AI texture upscaling for games with no available texture-replacement pack.
 
-Uses Real-ESRGAN's ncnn-vulkan portable build (github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
-to batch-upscale whatever PCSX2 has already dumped for a game via its own
+Uses the Real-ESRGAN ncnn-vulkan program (github.com/xinntao/Real-ESRGAN) to
+batch-upscale whatever PCSX2 has already dumped for a game via its own
 "Dump Textures" graphics option into a texture-replacement pack it can load
 directly. This is not live/real-time upscaling of gameplay -- it only has
 something to work with once you've played the game at least once with
-dumping enabled. The ncnn-vulkan build has no Python/CUDA dependency; it's a
-portable .exe with bundled models that runs via Vulkan on any GPU.
+dumping enabled. The program has no Python/CUDA dependency; it's a portable
+.exe that runs via Vulkan on any GPU.
+
+Besides Real-ESRGAN's own models it can run community ESRGAN models
+converted for ncnn (UltraSharp, Remacri, LSDIR Compact), which keep texture
+detail instead of smoothing it into an oil-painting look. Those are fetched
+from the Upscayl project's repositories at a fixed commit and checked against
+known SHA-256 hashes.
 
 Folder layout (confirmed against PCSX2's own GSTextureReplacements.cpp):
   <textures_dir>/<serial>/dumps/         -- PCSX2 writes original textures here
   <textures_dir>/<serial>/replacements/  -- PCSX2 loads replacement textures from here
 """
+import hashlib
 import os
 import shutil
+import subprocess
+import tempfile
+import time
 import zipfile
-from typing import Callable, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 try:
-    import requests
+    import net
 except Exception:
-    requests = None
+    net = None
 
-REALESRGAN_REPO = "xinntao/Real-ESRGAN-ncnn-vulkan"
-REALESRGAN_MODEL = "realesrgan-x4plus"
 TEXTURE_DUMP_SUBDIR = "dumps"
 TEXTURE_REPLACEMENT_SUBDIR = "replacements"
 BIN_DIR_NAME = "realesrgan-ncnn-vulkan"
 
-_IMAGE_EXTS = ('.png', '.bmp', '.dds', '.tga', '.jpg', '.jpeg')
+# Pinned: the full Windows build with its models. (The separate ncnn repo's
+# "latest" release ships the program alone, in a subfolder, with no models.)
+REALESRGAN_ZIP = ("https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/"
+                  "realesrgan-ncnn-vulkan-20220424-windows.zip")
+REALESRGAN_SHA256 = "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"
+
+_UPSCAYL = "https://raw.githubusercontent.com/upscayl/upscayl/a00d55fee90e0f9435d5eaa86e76700df8199af8/resources/models/"
+_CUSTOM = "https://raw.githubusercontent.com/upscayl/custom-models/4b6d2cfa59c7442af115dfc6e50fd8d7d40b96ef/models/"
+
+
+class Model:
+    def __init__(self, key, name, label, detail, files=None, credit="", download_mb=0):
+        self.key, self.name, self.label, self.detail = key, name, label, detail
+        self.files: Dict[str, Tuple[str, str]] = files or {}   # file name -> (url, sha256); empty = comes with the program
+        self.credit = credit
+        self.download_mb = download_mb
+
+
+MODELS: List[Model] = [
+    Model("sharp", "ultrasharp-4x", "Sharp (4x-UltraSharp)",
+          "Crisp edges and text, keeps the grain of surfaces. The best all-rounder for game textures.",
+          {"ultrasharp-4x.param": (_UPSCAYL + "ultrasharp-4x.param",
+                                   "0136ca83686809a8f17f7111f11b951e8db93610e24b7f4137c9ffe4dbc4a806"),
+           "ultrasharp-4x.bin": (_UPSCAYL + "ultrasharp-4x.bin",
+                                 "fb3e279d40d4cddb44db4e684d59e68d0aa39852c8cc14dc3f23ccc7e6eee9c1")},
+          "4x-UltraSharp by Kim2091", 33),
+    Model("natural", "remacri-4x", "Natural detail (Remacri)",
+          "Softer than Sharp but adds believable fine detail. Good for skin, stone and fabric.",
+          {"remacri-4x.param": (_UPSCAYL + "remacri-4x.param",
+                                "859ecba5b3592ecf3e76c93bed65e9f627b5236dd696aae5a84ecf8c93ab65ce"),
+           "remacri-4x.bin": (_UPSCAYL + "remacri-4x.bin",
+                              "a43be595c0d743314c30b50fe7ef188be0c61cc55c46ce81adb79ba4b3c3fb7a")},
+          "Remacri by Foolhardy", 33),
+    Model("fast", "4xLSDIRCompactC3", "Fast (LSDIR Compact)",
+          "About five times faster, still sharp. Good for games with tens of thousands of textures.",
+          {"4xLSDIRCompactC3.param": (_CUSTOM + "4xLSDIRCompactC3.param",
+                                      "6e3795fb5b6c68b2c39822e78bf83b575c918f96e9db6c36934a79e7d491d5e1"),
+           "4xLSDIRCompactC3.bin": (_CUSTOM + "4xLSDIRCompactC3.bin",
+                                    "692aa5e70c86522ce2d72b94f372751339a2fee65f515d06da5d496d8cf93667")},
+          "4xLSDIRCompactC3 by Phhofm", 1),
+    Model("cartoon", "realesr-animevideov3-x4", "Cartoon and cel-shaded",
+          "Flat colours and clean outlines. For cel-shaded or anime-style games.", credit="Real-ESRGAN by Xintao Wang"),
+    Model("smooth", "realesrgan-x4plus", "Smooth (original Real-ESRGAN)",
+          "Very smooth, can look painted. Only for blurry, noisy textures.", credit="Real-ESRGAN by Xintao Wang"),
+]
+DEFAULT_MODEL = "sharp"
+
+
+def model(key: str) -> Model:
+    return next((m for m in MODELS if m.key == key), MODELS[0])
 
 
 def dumped_textures_dir(textures_dir: str, serial: str) -> str:
@@ -39,108 +96,254 @@ def replacement_textures_dir(textures_dir: str, serial: str) -> str:
     return os.path.join(textures_dir, serial, TEXTURE_REPLACEMENT_SUBDIR)
 
 
+def _dumped_files(d: str) -> List[str]:
+    """Relative paths of the PNGs PCSX2 dumped (it only dumps PNG)."""
+    out = []
+    for root, _dirs, files in os.walk(d):
+        for f in files:
+            if f.lower().endswith(".png"):
+                out.append(os.path.relpath(os.path.join(root, f), d))
+    return out
+
+
 def has_dumped_textures(textures_dir: str, serial: str) -> bool:
     d = dumped_textures_dir(textures_dir, serial)
     if not os.path.isdir(d):
         return False
     for _root, _dirs, files in os.walk(d):
-        if any(f.lower().endswith(_IMAGE_EXTS) for f in files):
+        if any(f.lower().endswith(".png") for f in files):
             return True
     return False
 
 
 def _binary_path(install_dir: str) -> str:
-    exe = "realesrgan-ncnn-vulkan.exe" if os.name == 'nt' else "realesrgan-ncnn-vulkan"
-    return os.path.join(install_dir, BIN_DIR_NAME, exe)
+    return os.path.join(install_dir, BIN_DIR_NAME, "realesrgan-ncnn-vulkan.exe")
+
+
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _download(url: str, dest: str, sha256: str, progress_cb, label: str) -> None:
+    """Download to dest through a temp file, and only keep it if the hash matches."""
+    tmp = dest + ".part"
+    with net.get(url, timeout=60, stream=True) as r:
+        r.raise_for_status()
+        total = int(r.headers.get("Content-Length") or 0)
+        done, last = 0, 0.0
+        with open(tmp, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1 << 16):
+                f.write(chunk)
+                done += len(chunk)
+                if total and time.time() - last > 0.5:
+                    last = time.time()
+                    progress_cb(f"Downloading {label}… {done * 100 // total}%")
+    if _sha256(tmp) != sha256:
+        os.remove(tmp)
+        raise ValueError(f"{label} didn't match its expected checksum, so it wasn't used")
+    os.replace(tmp, dest)
 
 
 def ensure_realesrgan_binary(install_dir: str, progress_cb: Optional[Callable[[str], None]] = None) -> Optional[str]:
-    """Download+extract the ncnn-vulkan portable build on first use. Cached
-    under install_dir so later calls are a no-op. Returns the exe path, or
-    None if it couldn't be obtained (no internet, no matching release asset,
-    etc.) -- callers should treat that as "AI upscale unavailable right now"
-    rather than a hard error."""
+    """Download and unpack the Real-ESRGAN program on first use (cached in
+    install_dir). Returns the exe path, or None if it couldn't be obtained."""
     exe_path = _binary_path(install_dir)
     if os.path.isfile(exe_path):
         return exe_path
-    if requests is None:
+    if net is None:
         return None
-
     progress_cb = progress_cb or (lambda _msg: None)
+    os.makedirs(install_dir, exist_ok=True)
+    zip_path = os.path.join(install_dir, "_realesrgan_dl.zip")
+    target = os.path.join(install_dir, BIN_DIR_NAME)
     try:
-        resp = requests.get(
-            f'https://api.github.com/repos/{REALESRGAN_REPO}/releases/latest',
-            headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'PCTX/1.1'},
-            timeout=10,
-        )
-        if resp.status_code != 200:
-            return None
-        assets = resp.json().get('assets', [])
-        asset_url = None
-        want = 'windows' if os.name == 'nt' else 'ubuntu'
-        for asset in assets:
-            name = asset.get('name', '').lower()
-            if want in name and name.endswith('.zip'):
-                asset_url = asset.get('browser_download_url')
-                break
-        if not asset_url:
-            return None
-
-        progress_cb("Downloading Real-ESRGAN…")
-        target_dir = os.path.join(install_dir, BIN_DIR_NAME)
-        os.makedirs(target_dir, exist_ok=True)
-        zip_path = os.path.join(install_dir, "_realesrgan_dl.zip")
-        with requests.get(asset_url, timeout=120, stream=True) as r:
-            r.raise_for_status()
-            with open(zip_path, 'wb') as f:
-                for chunk in r.iter_content(chunk_size=65536):
-                    if chunk:
-                        f.write(chunk)
-
-        progress_cb("Extracting…")
-        with zipfile.ZipFile(zip_path, 'r') as z:
-            z.extractall(target_dir)
+        _download(REALESRGAN_ZIP, zip_path, REALESRGAN_SHA256, progress_cb, "Real-ESRGAN")
+        progress_cb("Unpacking Real-ESRGAN…")
+        with zipfile.ZipFile(zip_path) as z:
+            names = [n for n in z.namelist() if n.lower().endswith((".exe", ".dll", ".param", ".bin"))]
+            # works whether or not the zip keeps everything in a top folder
+            exe = next(n for n in names if n.lower().endswith("realesrgan-ncnn-vulkan.exe"))
+            root = exe[: -len("realesrgan-ncnn-vulkan.exe")]
+            os.makedirs(target, exist_ok=True)
+            for n in names:
+                if not n.startswith(root) or n.endswith("/"):
+                    continue
+                rel = n[len(root):]
+                if ".." in rel.replace("\\", "/").split("/"):
+                    continue
+                dest = os.path.join(target, rel)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(n) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+        return exe_path if os.path.isfile(exe_path) else None
+    except Exception as e:
+        progress_cb(f"Couldn't get Real-ESRGAN: {e}")
+        return None
+    finally:
         try:
             os.remove(zip_path)
-        except Exception:
+        except OSError:
             pass
 
-        return exe_path if os.path.isfile(exe_path) else None
-    except Exception:
+
+def ensure_model(exe_path: str, key: str, progress_cb: Optional[Callable[[str], None]] = None) -> Optional[str]:
+    """Make sure a model's files sit next to the program. Returns its name."""
+    m = model(key)
+    progress_cb = progress_cb or (lambda _msg: None)
+    models_dir = os.path.join(os.path.dirname(exe_path), "models")
+    os.makedirs(models_dir, exist_ok=True)
+    try:
+        for fname, (url, sha) in m.files.items():
+            dest = os.path.join(models_dir, fname)
+            if not os.path.isfile(dest):
+                _download(url, dest, sha, progress_cb, f"the {m.label} model")
+    except Exception as e:
+        progress_cb(f"Couldn't get the {m.label} model: {e}")
         return None
+    return m.name if os.path.isfile(os.path.join(models_dir, m.name + ".param")) else None
 
 
-def upscale_textures(exe_path: str, src_dir: str, dst_dir: str, scale: int = 4,
-                      model: str = REALESRGAN_MODEL) -> Tuple[bool, str]:
-    """Batch-upscale every dumped texture in src_dir into dst_dir using the
-    ncnn-vulkan CLI's own folder mode (it walks src_dir itself; no per-file
-    looping needed here). Returns (success, message)."""
-    import subprocess
+def _alpha_max(img) -> int:
+    from PySide6.QtGui import QImage
+    if not img.hasAlphaChannel():
+        return 255
+    img = img.convertToFormat(QImage.Format_ARGB32)
+    return max(bytes(img.constBits())[3::4] or b"\xff")
 
+
+def _finish(src: str, out: str, half: bool) -> None:
+    """Fix one upscaled texture: PS2 textures use 0-128 for alpha (128 is
+    opaque), and the model can overshoot past the original's top value, which
+    makes edges blend too bright in PCSX2. Clamp to what the original had, and
+    halve the size when 2x output was chosen."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+    img = QImage(out)
+    if img.isNull():
+        return
+    changed = False
+    if half:
+        img = img.scaled(max(1, img.width() // 2), max(1, img.height() // 2), Qt.IgnoreAspectRatio,
+                         Qt.SmoothTransformation)
+        changed = True
+    if img.hasAlphaChannel():
+        cap = _alpha_max(QImage(src))
+        if cap < 255:
+            img = img.convertToFormat(QImage.Format_ARGB32)
+            buf = bytearray(bytes(img.constBits()))
+            alpha = bytes(buf[3::4])
+            if max(alpha) > cap:
+                table = bytes(min(v, cap) for v in range(256))
+                buf[3::4] = alpha.translate(table)
+                img = QImage(bytes(buf), img.width(), img.height(), img.bytesPerLine(), QImage.Format_ARGB32).copy()
+                changed = True
+    if changed:
+        img.save(out, "PNG")
+
+
+def _n(count: int, word: str) -> str:
+    return f"{count:,} {word}" + ("" if count == 1 else "s")
+
+
+def plan_upscale(src_dir: str, dst_dir: str, min_size: int = 0) -> Tuple[List[str], int, int]:
+    """(textures still to upscale, how many are already done, how many are too small to bother)."""
+    from PySide6.QtGui import QImageReader
+    todo, done, small = [], 0, 0
+    for rel in _dumped_files(src_dir):
+        if os.path.isfile(os.path.join(dst_dir, rel)):
+            done += 1
+            continue
+        if min_size:
+            size = QImageReader(os.path.join(src_dir, rel)).size()
+            if size.isValid() and size.width() <= min_size and size.height() <= min_size:
+                small += 1
+                continue
+        todo.append(rel)
+    return todo, done, small
+
+
+def upscale_textures(exe_path: str, src_dir: str, dst_dir: str, model_key: str = DEFAULT_MODEL,
+                     output_scale: int = 4, tta: bool = False, min_size: int = 16,
+                     progress_cb: Optional[Callable[[str], None]] = None,
+                     model_name: Optional[str] = None) -> Tuple[bool, str]:
+    """Upscale every dumped texture that isn't upscaled yet into dst_dir.
+    Textures already in dst_dir are kept, so after playing more you only pay
+    for the new ones. Returns (success, message)."""
+    progress_cb = progress_cb or (lambda _msg: None)
     if not os.path.isfile(exe_path):
-        return False, "Real-ESRGAN binary not found."
+        return False, "Real-ESRGAN wasn't found."
     if not os.path.isdir(src_dir):
         return False, "No dumped textures found for this game."
+    name = model_name or model(model_key).name
+    todo, done_before, small = plan_upscale(src_dir, dst_dir, min_size)
+    if not todo:
+        return True, f"All {_n(done_before, 'dumped texture')} {'was' if done_before == 1 else 'were'} already upscaled."
     os.makedirs(dst_dir, exist_ok=True)
+    stage = tempfile.mkdtemp(prefix="pctx-upscale-")
     try:
-        result = subprocess.run(
-            [exe_path, '-i', src_dir, '-o', dst_dir, '-s', str(scale), '-n', model],
-            cwd=os.path.dirname(exe_path),
-            capture_output=True, text=True, timeout=1800,
-        )
-        count = 0
-        for _root, _dirs, files in os.walk(dst_dir):
-            count += len(files)
-        if result.returncode != 0 and count == 0:
-            stderr = (result.stderr or '').strip()[:300]
-            return False, f"Upscale failed: {stderr or 'unknown error'}"
-        if count == 0:
-            return False, "Upscale ran but produced no output files."
-        return True, f"Upscaled {count} texture(s)."
-    except subprocess.TimeoutExpired:
-        return False, "Upscale timed out (30 min limit)."
+        # The program upscales one flat folder. Stage the new textures there
+        # under unique names, then put each result back under its own path.
+        names = {}
+        src_in, src_out = os.path.join(stage, "in"), os.path.join(stage, "out")
+        os.makedirs(src_in)
+        os.makedirs(src_out)
+        for i, rel in enumerate(todo):
+            flat = f"{i:07d}.png"
+            names[flat] = rel
+            a = os.path.join(src_dir, rel)
+            try:
+                os.link(a, os.path.join(src_in, flat))
+            except OSError:
+                shutil.copyfile(a, os.path.join(src_in, flat))
+        cmd = [exe_path, "-i", src_in, "-o", src_out, "-n", name, "-s", "4", "-f", "png"]
+        if tta:
+            cmd.append("-x")
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe_path), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, creationflags=flags)
+        # stderr carries per-tile percentages; drain it so the pipe never fills
+        import collections
+        import threading
+        err_tail = collections.deque(maxlen=20)
+        threading.Thread(target=lambda: err_tail.extend(proc.stderr), daemon=True).start()
+        while proc.poll() is None:
+            time.sleep(1)
+            progress_cb(f"Upscaling textures… {len(os.listdir(src_out)):,} of {len(todo):,}")
+        made = 0
+        for flat in os.listdir(src_out):
+            rel = names.get(flat)
+            if not rel:
+                continue
+            dest = os.path.join(dst_dir, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.move(os.path.join(src_out, flat), dest)
+            try:
+                _finish(os.path.join(src_dir, rel), dest, half=output_scale == 2)
+            except Exception:
+                pass
+            made += 1
+            if made % 200 == 0:
+                progress_cb(f"Finishing textures… {made:,} of {len(todo):,}")
+        if made == 0:
+            tail = b"".join(err_tail).decode(errors="replace").strip()[-300:]
+            return False, f"Upscaling failed: {tail or 'Real-ESRGAN produced nothing'}"
+        msg = f"Upscaled {_n(made, 'texture')}"
+        extra = []
+        if done_before:
+            extra.append(f"{done_before:,} {'was' if done_before == 1 else 'were'} already done")
+        if small:
+            extra.append(f"{_n(small, 'tiny one')} left as {'it was' if small == 1 else 'they were'}")
+        if made < len(todo):
+            extra.append(f"{len(todo) - made:,} failed")
+        return True, msg + (f" ({'; '.join(extra)})." if extra else ".")
     except Exception as e:
-        return False, f"Upscale error: {e}"
+        return False, f"Upscaling error: {e}"
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- installed packs

@@ -46,3 +46,14 @@ def _qt_application():
 
     app = QApplication.instance() or QApplication([])
     yield app
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _private_library_files(tmp_path_factory):
+    """The library and play-time files live in the user's home folder. Point
+    them at a temp folder so a test can never add to or rewrite the real ones."""
+    import main
+    d = tmp_path_factory.mktemp("library")
+    for attr, name in (("LIBRARY_STORE", "library.json"), ("META_STORE", "meta.json")):
+        setattr(main.LibraryView, attr, str(d / name))
+    yield

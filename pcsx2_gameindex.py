@@ -16,6 +16,7 @@ import re
 import threading
 import time
 from typing import Callable, Dict, List, Optional
+import net
 
 URL = "https://raw.githubusercontent.com/PCSX2/pcsx2/master/bin/resources/GameIndex.yaml"
 CACHE_NAME = "GameIndex.yaml"
@@ -125,7 +126,7 @@ def load_async(cache_dir: str, user_agent: str, on_done: Callable[[], None] = la
     def work():
         try:
             import requests
-            r = requests.get(URL, timeout=60, headers={"User-Agent": user_agent})
+            r = net.get(URL, timeout=60, headers={"User-Agent": user_agent})
             r.raise_for_status()
             text = r.text
             if "compat:" not in text:

@@ -8,6 +8,8 @@ scan / install / cover-cache code stays in a single place and is shared with
 Classic mode.
 """
 import json
+
+import flags
 import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
@@ -57,6 +59,8 @@ class BigPictureItem:
             "serial": self.serial,
             "title": self.title,
             "region": self.region,
+            "flag": flags.flag_svg(self.region),
+            "country": flags.COUNTRY.get(self.region, ""),
             "crc": self.crc,
             "cover": cover_url(self.cover_path),
             "backdrop": cover_url(backdrop_path(self.cover_path)),
@@ -220,7 +224,7 @@ class BigPictureView(QWidget):
     def ensure(self, load: bool = True) -> QWebEngineView:
         """The web view, created (and with `load`, its page loaded) on first use."""
         if self._web is not None:
-            if load and not self._loaded:
+            if load and not self._loaded and not self._loading:
                 self._load()
             return self._web
         web = QWebEngineView(self)
@@ -241,11 +245,12 @@ class BigPictureView(QWidget):
             self._load()
         return web
 
-    _loaded = False
+    _loaded = False     # the page finished loading: JS can run now
+    _loading = False    # a load was started; JS waits in _pending_js until it's done
 
     def _load(self):
         import theme
-        self._loaded = True
+        self._loading, self._loaded = True, False
         # Hand over everything the page missed while it didn't exist.
         self._pending_js = [f"window.setGames({json.dumps([i.to_json_dict() for i in self._items])});"]
         if self._current_serial:
@@ -272,6 +277,7 @@ class BigPictureView(QWidget):
 
     # ---- plumbing ----
     def _on_load_finished(self, ok: bool):
+        self._loading = False
         self._loaded = bool(ok)
         if self._loaded:
             pending, self._pending_js = self._pending_js, []
@@ -347,6 +353,11 @@ class BigPictureView(QWidget):
         `async_methods` take (arg, reply) and answer later with reply(dict)."""
         self.bridge.methods = dict(methods)
         self.bridge.async_methods = dict(async_methods or {})
+
+    def set_playing(self, on: bool):
+        """A game is running: the page pauses its animations so it doesn't
+        draw frames behind PCSX2."""
+        self._run(f"window.setPlaying && window.setPlaying({'true' if on else 'false'});")
 
     def enter(self):
         """Big Picture was just opened: replay the page's short intro."""

@@ -52,7 +52,12 @@
   /* ------------------------------------------------------------------ top bar */
   header { display: flex; align-items: center; gap: 2.2rem; height: 4.8rem; padding: 0 2.6rem; }
   .brand { display: flex; align-items: center; gap: .7rem; font-weight: 700; letter-spacing: .14em; font-size: 1.2rem; }
-  .brand svg { width: 2.1rem; height: 2.1rem; }
+  .brand svg { width: 2.3rem; height: 2.3rem; }
+  .region { display: inline-flex; align-items: center; gap: .45em; white-space: nowrap; }
+  .region .flag { display: inline-flex; }
+  .region .flag svg { width: 1.6em; height: auto; border-radius: .15em; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .region .rcode { font-size: .78em; opacity: .65; letter-spacing: .03em; }
+  .sep { opacity: .45; margin: 0 .55em; }
   nav { position: relative; display: flex; gap: .3rem; align-items: center; }
   .tab { position: relative; display: flex; align-items: center; gap: .5rem; padding: .6rem 1.15rem; border-radius: .45rem; color: var(--muted);
     font-weight: 600; font-size: 1.08rem; cursor: pointer; transition: color var(--fast) var(--ease), background var(--fast) var(--ease); }
@@ -74,7 +79,8 @@
 
   /* ---- library ---- */
   #chips { display: flex; gap: .55rem; padding: .4rem 2.6rem 0; }
-  .chip { white-space: nowrap; padding: .42rem 1rem; border-radius: 99px; background: rgba(var(--fg-rgb),.06); border: 1px solid var(--line); color: var(--text-2);
+  .chip { white-space: nowrap; padding: .42rem 1rem; border-radius: 99px; background: linear-gradient(180deg, rgba(var(--fg-rgb),.09), rgba(var(--fg-rgb),.04));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 .15rem .4rem rgba(0,0,0,.2); border: 1px solid var(--line); color: var(--text-2);
     font-weight: 600; font-size: .9rem; cursor: pointer; transition: background var(--fast), color var(--fast), border-color var(--fast), box-shadow var(--fast); }
   .chip:hover { background: rgba(var(--fg-rgb),.1); color: var(--text); }
   .chip.active { background: var(--text); color: #0b1017; border-color: var(--text); }
@@ -134,15 +140,28 @@
   .pill.star { color: #ffe39a; background: rgba(255,200,61,.14); border-color: rgba(255,200,61,.45); }
   .pill svg { width: 1rem; height: 1rem; }
   #actions { display: flex; gap: .8rem; flex: none; }
-  .btn { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.7rem; border-radius: .5rem; background: rgba(var(--fg-rgb),.08); border: 1px solid var(--line-2);
+  /* Buttons are lit from above: a soft top highlight, a darker lower edge and
+     a contact shadow give them depth. Focus lifts them; pressing sinks them. */
+  .btn { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.7rem; border-radius: .6rem; position: relative;
+    background: linear-gradient(180deg, rgba(var(--fg-rgb),.13), rgba(var(--fg-rgb),.05));
+    border: 1px solid var(--line-2); border-bottom-color: rgba(0,0,0,.35);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 0 rgba(0,0,0,.35), 0 .35rem .9rem rgba(0,0,0,.28);
     color: var(--text); font-weight: 600; font-size: 1.05rem; cursor: pointer; white-space: nowrap;
-    transition: background var(--fast) var(--ease), transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
-  .btn:hover { background: rgba(var(--fg-rgb),.14); }
-  .btn.primary { background: linear-gradient(180deg, #47c95f, #2f9e46); border-color: #3cb653; color: #fff; }
-  .btn.primary:hover { filter: brightness(1.08); }
+    transition: background var(--fast) var(--ease), transform var(--med) var(--ease), box-shadow var(--med) var(--ease), filter var(--fast) var(--ease); }
+  .btn svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+  .btn:hover { background: linear-gradient(180deg, rgba(var(--fg-rgb),.18), rgba(var(--fg-rgb),.08)); }
+  .btn.primary { background: linear-gradient(180deg, #5bd873 0%, #3cb655 48%, #2c9a44 100%); border-color: #48c560; border-bottom-color: #1f7a33; color: #fff;
+    text-shadow: 0 1px 1px rgba(0,60,15,.45);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.12), 0 1px 0 rgba(0,0,0,.35), 0 .4rem 1.1rem rgba(47,158,70,.35); }
+  .btn.primary:hover { filter: brightness(1.07); }
   .btn.icon { padding: .85rem 1rem; }
-  .btn.focus { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ring), 0 .4rem 1.4rem rgba(0,0,0,.4); transform: translate3d(0,-1px,0); }
-  .btn.press, .row.press, .tile.press { transform: scale(.96) !important; }
+  .btn.focus { transform: translate3d(0,-3px,0);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 0 0 2px var(--bg), 0 0 0 4px var(--ring), 0 .9rem 1.8rem rgba(0,0,0,.45); }
+  .btn.primary.focus { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 2px var(--bg), 0 0 0 4px var(--ring),
+    0 .9rem 2rem rgba(47,158,70,.5), 0 0 1.6rem rgba(91,216,115,.35); }
+  .btn.press { transform: translate3d(0,1px,0) scale(.97) !important; filter: brightness(.94);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.3), 0 0 0 2px var(--bg), 0 0 0 4px var(--ring) !important; transition-duration: 60ms; }
+  .row.press, .tile.press { transform: scale(.96) !important; }
 
   /* ---- library welcome ---- */
   #welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -235,7 +254,6 @@
     background: var(--bg); opacity: 0; pointer-events: none; transition: opacity 360ms var(--ease); }
   .overlay.on { opacity: 1; pointer-events: auto; }
   #splash svg { width: 7rem; height: 7rem; animation: pop 700ms var(--ease) both; }
-  #splash .word { font-weight: 700; letter-spacing: .5em; font-size: 1.4rem; margin-left: .5em; animation: rise 700ms var(--ease) 120ms both; }
   @keyframes pop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
   @keyframes rise { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: none; } }
   #launch { background: rgba(6,9,12,.9); }
@@ -357,6 +375,14 @@
   html.light .tile::after { box-shadow: 0 0 2rem rgba(10,127,224,.45); }
   html.light #details .dcover { box-shadow: 0 2rem 3.6rem rgba(15,23,42,.28), 0 0 0 1px var(--line-2); }
   html.light .chip.active { color: #fff; }
+  html.light .btn { background: linear-gradient(180deg, #ffffff, #eef2f7); border-bottom-color: rgba(15,23,42,.25);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgba(15,23,42,.12), 0 .35rem .9rem rgba(15,23,42,.12); }
+  html.light .btn.focus { box-shadow: inset 0 1px 0 #fff, 0 0 0 2px var(--bg), 0 0 0 4px var(--ring), 0 .9rem 1.6rem rgba(15,23,42,.2); }
+  html.light .btn.primary { background: linear-gradient(180deg, #4fcf68, #2f9e46); color: #fff; }
+  html.light .chip { box-shadow: 0 .1rem .3rem rgba(15,23,42,.08); }
+  /* While a game runs nothing here needs to move: pause every animation so
+     the page stops drawing frames behind PCSX2. */
+  html.playing *, html.playing *::before, html.playing *::after { animation-play-state: paused !important; transition: none !important; }
   html.light .pill.on { color: #17602d; background: rgba(30,154,69,.12); border-color: rgba(30,154,69,.4); }
   html.light .pill.star, html.light .tag.star { color: #8a5a00; background: rgba(224,161,0,.14); border-color: rgba(224,161,0,.5); }
   html.light .tag { color: #0b5aa6; background: rgba(10,127,224,.1); border-color: rgba(10,127,224,.35); }
@@ -393,7 +419,6 @@
 <header>
   <div class="brand" aria-label="PCTX">
     <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pctxGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#3b6ff5"/></linearGradient></defs><path transform="translate(2 2)" d="M1 10 V0 H7.5 Q10 0 10 2.5 V3 Q10 5.5 7.5 5.5 H1" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(16 2)" d="M10 0 H3 Q0 0 0 3 V7 Q0 10 3 10 H10" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(2 16)" d="M0 0 H10 M5 0 V10" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(16 16)" d="M0.6 0.6 L9.4 9.4 M9.4 0.6 L0.6 9.4" stroke="#8fe0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-    PCTX
   </div>
   <nav id="nav" role="tablist"><span id="ink"></span></nav>
   <div class="spacer"></div>
@@ -426,7 +451,6 @@
 <div class="overlay" id="launch"></div>
 <div class="overlay on" id="splash">
   <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pctxGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#3b6ff5"/></linearGradient></defs><path transform="translate(2 2)" d="M1 10 V0 H7.5 Q10 0 10 2.5 V3 Q10 5.5 7.5 5.5 H1" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(16 2)" d="M10 0 H3 Q0 0 0 3 V7 Q0 10 3 10 H10" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(2 16)" d="M0 0 H10 M5 0 V10" stroke="url(#pctxGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path transform="translate(16 16)" d="M0.6 0.6 L9.4 9.4 M9.4 0.6 L0.6 9.4" stroke="#8fe0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-  <div class="word">PCTX</div>
 </div>
 
 <script src="qwebchannel.js"></script>
@@ -690,6 +714,13 @@ function ago(t) {
   if (d < 1) return 'today'; if (d < 2) return 'yesterday'; if (d < 30) return `${Math.floor(d)} days ago`;
   return new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 }
+// The region the way PCSX2 shows it: a flag and the country, with the video
+// standard (NTSC-U, PAL...) after it, smaller. The flag SVG comes from PCTX itself.
+function regionHTML(it) {
+  if (!it.region) return '';
+  return `<span class="region">${it.flag ? `<span class="flag">${it.flag}</span>` : ''}${esc(it.country || '')}` +
+    `<span class="rcode">${esc(it.region)}</span></span>`;
+}
 function renderHero() {
   const it = cur(); heroFor = it;
   const text = $('heroText');
@@ -698,7 +729,7 @@ function renderHero() {
   else if (it.act) { $('title').textContent = it.label; $('meta').textContent = it.desc; $('badges').innerHTML = ''; }
   else {
     $('title').textContent = it.title;
-    $('meta').textContent = [it.serial, it.region, it.crc ? 'CRC ' + it.crc : ''].filter(Boolean).join('  ·  ');
+    $('meta').innerHTML = [regionHTML(it), esc(it.serial), it.crc ? 'CRC ' + esc(it.crc) : ''].filter(Boolean).join('<span class="sep">·</span>');
     const pill = (on, label) => `<span class="pill${on ? ' on' : ''}">${svg(on ? 'check' : 'x')}${label}</span>`;
     $('badges').innerHTML = pill(it.patches, 'Patches') + pill(it.cheats, 'Cheats') + pill(it.textures, 'Texture pack') +
       (it.favorite ? `<span class="pill star">${svg('star')}Favorite</span>` : '') +
@@ -1052,6 +1083,8 @@ function categoryRows(id) {
     { t: 'slider', key: 'zoom', label: 'Cover size', min: 0.7, max: 1.6, step: 0.1, value: Number(prefs.zoom), format: (v) => Math.round(v * 100) + '%', set: (v) => setPref('zoom', v) },
     { t: 'toggle', key: 'clock', label: 'Show clock', on: !!prefs.clock, set: (on) => setPref('clock', on) },
     { t: 'toggle', key: 'motion', label: 'Reduce motion', desc: 'Turns off sliding, zooming and fading animations', on: prefs.motion === 'reduced', set: (on) => setPref('motion', on ? 'reduced' : 'full') },
+    { t: 'head', label: 'Playing' },
+    { t: 'toggle', key: 'minimize', label: 'Minimize PCTX while a game runs', desc: 'PCTX steps aside so it uses nothing while you play, and comes back when you close the game', on: prefs.minimize !== false, set: (on) => setPref('minimize', on) },
   ];
   if (id === 'library') return [
     { t: 'button', key: 'scan', label: 'Scan a folder for games', icon: 'folder', desc: 'Finds .iso, .bin, .chd and .cso images', value: '', act: openScan },
@@ -1490,7 +1523,7 @@ function renderDetails() {
   const crcNote = d.crc ? `CRC ${d.crc}${d.crcSource === 'disc' ? ' (from your disc)' : ''}` : 'CRC unknown';
   $('details').innerHTML =
     `<div class="dcover">${cover}</div><div class="dbody">` +
-    `<div><h1 class="dtitle">${esc(d.title)}</h1><div class="dmeta">${esc([d.serial, d.region, crcNote, d.file].filter(Boolean).join('  ·  '))}</div></div>` +
+    `<div><h1 class="dtitle">${esc(d.title)}</h1><div class="dmeta">${[regionHTML(d), ...[d.serial, crcNote, d.file].filter(Boolean).map(esc)].filter(Boolean).join('<span class="sep">·</span>')}</div></div>` +
     `<div class="dstats"><div class="dstat"><span>Play time</span><b>${esc(d.running ? 'Playing now' : d.playtimeLabel)}</b></div>` +
     `<div class="dstat"><span>Last played</span><b>${esc(ago2(d.lastPlayed))}</b></div>` +
     (d.added ? `<div class="dstat"><span>Added</span><b>${esc(ago2(d.added))}</b></div>` : '') + `</div>` +
@@ -1757,11 +1790,12 @@ function showSplash() {
   // Each time Big Picture opens: the logo, the chime with it, then the library.
   const el = $('splash');
   el.classList.add('on'); splashOn = true;
-  el.querySelectorAll('svg, .word').forEach((n) => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; });
+  el.querySelectorAll('svg').forEach((n) => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; });
   sfx.play('boot');
   clearTimeout(splashTimer);
   splashTimer = setTimeout(() => { el.classList.remove('on'); splashOn = false; renderPrompt(); }, 820);
 }
+window.setPlaying = function (on) { document.documentElement.classList.toggle('playing', !!on); };
 window.bpEnter = function () { settingsCache = null; showSplash(); };
 
 // ======================================================================= boot
@@ -1781,6 +1815,7 @@ rpc('prefs.get').then((p) => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && splashOn && !splashTimer) setTimeout(() => { if (!splashTimer) showSplash(); }, 400);
 });
+setTimeout(() => { if (document.visibilityState === 'visible' && splashOn && !splashTimer) showSplash(); }, 2500);
 window.__bp = { state: () => ({ idx, zone, screen, mode, n: items.length, games: games.length, filter: prefs.filter, sort: prefs.sort, query, chipIdx,
   modal: modalList ? modalList.title : null, osk: osk ? osk.text : null, details: detailsFor ? detailsFor.serial : null, device: input.device, cat: CATS[catIdx].id }), items: () => items };
 </script>

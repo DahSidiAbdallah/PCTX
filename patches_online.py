@@ -17,6 +17,7 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
+import net
 
 try:
     import requests
@@ -61,7 +62,7 @@ def normalize_crc(crc: Optional[str]) -> str:
 def _http_get(url: str, timeout: int = 15):
     if requests is None:
         raise RuntimeError("the 'requests' package is not installed")
-    return requests.get(url, timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+    return net.get(url, timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
 
 
 # ---------------------------------------------------------------- index

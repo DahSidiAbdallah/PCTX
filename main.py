@@ -33,6 +33,8 @@ from PySide6.QtGui import (QIcon, QPixmap, QDragEnterEvent, QDropEvent, QAction,
                            QColor, QPen, QDesktopServices, QKeySequence, QShortcut, QPainterPath, QFont,
                            QFontMetrics, QPalette)
 import concurrent.futures
+import flags
+import net
 
 # Application icon: multi-resolution .ico with hand-tuned small sizes (see
 # tools/build_icons.py), used for the window, taskbar and title bar.
@@ -224,7 +226,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -244,6 +246,12 @@ def app_settings() -> QSettings:
     if PORTABLE_DIR:
         return QSettings(os.path.join(PORTABLE_DIR, "PCTX.ini"), QSettings.IniFormat)
     return QSettings(APP_NAME, APP_NAME)
+
+
+def setting_flag(key: str, default: bool) -> bool:
+    """A yes/no setting (the INI backend hands back strings)."""
+    v = app_settings().value(key, default)
+    return v if isinstance(v, bool) else str(v).lower() in ("1", "true")
 
 
 def _portable_dir() -> Optional[str]:
@@ -504,7 +512,7 @@ class CoverFetchWorker(QThread):
             attempted.append(candidate)
             try:
                 logger.debug(f"[CoverFetchWorker] Trying: {candidate}")
-                resp = requests.get(candidate, timeout=12)
+                resp = net.get(candidate, timeout=12)
                 status = getattr(resp, 'status_code', None)
                 content = getattr(resp, 'content', None) or b''
                 clen = len(content)
@@ -626,7 +634,7 @@ def try_download_cover(serial: str, cache_dir: str) -> bool:
         return True
     for url in build_cover_candidates(serial):
         try:
-            resp = requests.get(url, timeout=10)
+            resp = net.get(url, timeout=10)
             if resp.status_code == 200 and resp.content:
                 os.makedirs(cache_dir, exist_ok=True)
                 with open(cache_path, 'wb') as f:
@@ -969,7 +977,7 @@ def fetch_github_pnach_cheats(crc: str) -> List[dict]:
     for path in _GITHUB_PNACH_COLLECTIONS:
         url = f"https://raw.githubusercontent.com/{path}/{crc_upper}.pnach"
         try:
-            resp = requests.get(url, timeout=10, headers={'User-Agent': USER_AGENT})
+            resp = net.get(url, timeout=10, headers={'User-Agent': USER_AGENT})
             if resp.status_code == 200 and resp.text.strip():
                 cheats = parse_pnach_cheats(resp.text)
                 if cheats:
@@ -1039,7 +1047,7 @@ def resolve_texture_release_asset(entry: dict) -> Optional[Tuple[str, str, str]]
     if not repo:
         return None
     try:
-        resp = requests.get(
+        resp = net.get(
             f'https://api.github.com/repos/{repo}/releases/latest',
             headers={'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT},
             timeout=10,
@@ -1095,7 +1103,7 @@ def search_github_texture_packs(serial: str, title: str) -> Tuple[List[dict], Op
         return [], None
     headers = {'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT}
     try:
-        resp = requests.get(
+        resp = net.get(
             'https://api.github.com/search/repositories',
             params={'q': f'{title} texture in:name,description,readme', 'per_page': 10},
             headers=headers, timeout=10,
@@ -1144,7 +1152,7 @@ def search_archive_org_texture_packs(serial: str, title: str) -> Tuple[List[dict
     if requests is None or not title:
         return [], None
     try:
-        resp = requests.get(
+        resp = net.get(
             'https://archive.org/advancedsearch.php',
             params={
                 # Title words anywhere, a PS2 mention, and an explicit texture
@@ -1188,7 +1196,7 @@ def resolve_archive_org_asset(identifier: str, asset_pattern: str = '') -> Optio
     if requests is None or not identifier:
         return None
     try:
-        resp = requests.get(
+        resp = net.get(
             f'https://archive.org/metadata/{identifier}',
             headers={'User-Agent': USER_AGENT}, timeout=10,
         )
@@ -2952,7 +2960,7 @@ class CheatsTab(QWidget):
                     ]
                     for url in url_templates:
                         try:
-                            resp = requests.get(url, timeout=10)
+                            resp = net.get(url, timeout=10)
                             if resp.status_code == 200:
                                 html = resp.text.upper()
                                 for variant in serial_variants:
@@ -3962,7 +3970,8 @@ class TexturesTab(QWidget):
                         installed, failures = _inst(self.items, self.base, target_hint=self.target_hint, progress_cb=_progress_cb, cancel_cb=_cancel_cb, file_progress_cb=_file_progress_cb)
                         QTimer.singleShot(0, lambda: finished_cb(installed, failures))
                     except Exception as e:
-                        QTimer.singleShot(0, lambda: failed_cb(str(e)))
+                        # bind the text now: `e` is cleared when the except block ends
+                        QTimer.singleShot(0, lambda msg=str(e): failed_cb(msg))
                 # If running under pytest, run inline to avoid Windows COM / thread issues in test environment
                 if os.environ.get('PYTEST_CURRENT_TEST'):
                     _run()
@@ -5838,8 +5847,11 @@ class SettingsTab(QWidget):
         self.opt_backup = QCheckBox("Back up my saves each time a game starts")
         self.opt_backup.setToolTip("Copies the memory cards PCSX2 uses and that game's save states. "
                                    f"The newest {saves.KEEP} backups of each game are kept (Tools > Save Backups).")
+        self.opt_minimize = QCheckBox("Minimize PCTX while a game is running")
+        self.opt_minimize.setToolTip("PCTX steps out of the way so it uses nothing while you play, and comes back "
+                                     "when you close the game.")
         for cb, key, default in ((self.opt_fullscreen, "play/fullscreen", False), (self.opt_batch, "play/batch", True),
-                                 (self.opt_backup, "play/backup_saves", True)):
+                                 (self.opt_minimize, "play/minimize", True), (self.opt_backup, "play/backup_saves", True)):
             cb.setChecked(flag(key, default))
             cb.toggled.connect(lambda on, k=key: app_settings().setValue(k, on))
             pf.addWidget(cb)
@@ -5856,6 +5868,49 @@ class SettingsTab(QWidget):
         row.addStretch(1)
         pf.addLayout(row)
         layout.addWidget(play)
+
+        up = QGroupBox("AI texture upscaling")
+        uf = QFormLayout(up)
+        uf.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        self.up_model = QComboBox()
+        for m in texture_upscale.MODELS:
+            self.up_model.addItem(m.label, m.key)
+            self.up_model.setItemData(self.up_model.count() - 1, m.detail, Qt.ToolTipRole)
+        self.up_model.setCurrentIndex(max(0, self.up_model.findData(st.value("upscale/model", texture_upscale.DEFAULT_MODEL, str))))
+        self.up_model_note = QLabel()
+        self.up_model_note.setWordWrap(True)
+        self.up_model_note.setObjectName(theme.OBJ_MUTED_LABEL)
+
+        def model_changed(_i=0):
+            m = texture_upscale.model(self.up_model.currentData())
+            app_settings().setValue("upscale/model", m.key)
+            extra_dl = f" Downloads {m.download_mb} MB the first time." if m.download_mb else ""
+            self.up_model_note.setText(m.detail + extra_dl + (f" Model: {m.credit}." if m.credit else ""))
+        self.up_model.currentIndexChanged.connect(model_changed)
+        model_changed()
+        self.up_scale = QComboBox()
+        self.up_scale.addItem("4x: sharpest, uses more video memory", 4)
+        self.up_scale.addItem("2x: half the size, loads faster", 2)
+        self.up_scale.setCurrentIndex(max(0, self.up_scale.findData(int(st.value("upscale/scale", 4)))))
+        self.up_scale.currentIndexChanged.connect(lambda _i: app_settings().setValue("upscale/scale", self.up_scale.currentData()))
+        self.up_tta = QCheckBox("Extra quality pass (cleaner, about 8 times slower)")
+        self.up_small = QCheckBox("Leave tiny textures (16 px or less) as they are")
+        self.up_small.setToolTip("Tiny textures are mostly gradients and masks: upscaling them adds nothing and takes time.")
+        for cb, key, default in ((self.up_tta, "upscale/tta", False), (self.up_small, "upscale/skip_small", True)):
+            cb.setChecked(flag(key, default))
+            cb.toggled.connect(lambda on, k=key: app_settings().setValue(k, on))
+        uf.addRow("Model:", self.up_model)
+        uf.addRow("", self.up_model_note)
+        uf.addRow("Size:", self.up_scale)
+        uf.addRow("", self.up_tta)
+        uf.addRow("", self.up_small)
+        up_note = QLabel("Used by Enhancements when you choose to upscale a game's own textures. Turn on \u201cDump "
+                         "textures while playing\u201d above, play, then pick the upscale in its Texture Packs tab. "
+                         "Runs on your graphics card; nothing is uploaded.")
+        up_note.setWordWrap(True)
+        up_note.setObjectName(theme.OBJ_MUTED_LABEL)
+        uf.addRow("", up_note)
+        layout.addWidget(up)
 
         extra = QGroupBox("RetroAchievements and CHD")
         ef = QFormLayout(extra)
@@ -5888,6 +5943,15 @@ class SettingsTab(QWidget):
         ef.addRow("chdman:", self._row(self.chdman, btn_chd, btn_get))
         layout.addWidget(extra)
         layout.addStretch(1)
+        # In a form layout a word-wrapped label stays at its narrow preferred
+        # width unless it may expand; let the notes use the whole row.
+        self._fit = _FitWrappedHeight(self)
+        for lab in self.findChildren(QLabel):
+            if lab.wordWrap():
+                sp = lab.sizePolicy()
+                sp.setHorizontalPolicy(QSizePolicy.Expanding)
+                lab.setSizePolicy(sp)
+                lab.installEventFilter(self._fit)
 
     def _browse_chdman(self):
         p, _ = QFileDialog.getOpenFileName(self, "Select chdman.exe", os.path.expanduser("~"), "chdman (chdman.exe);;Programs (*.exe)")
@@ -6843,6 +6907,10 @@ def texture_candidate_label(t: dict) -> str:
     return label
 
 
+# PCSX2 closing sooner than this after Play, in batch mode, means the game didn't start.
+QUIT_AT_ONCE_SECONDS = 5
+
+
 class TaskWorker(QThread):
     """Run one plain function off the UI thread.
 
@@ -7310,6 +7378,19 @@ def compat_html(info: dict, muted: str) -> str:
     return "".join(out)
 
 
+class _FitWrappedHeight(QObject):
+    """Keeps a word-wrapped label exactly as tall as its text at its current
+    width. Form layouts size wrapped labels for their narrow preferred width,
+    which leaves gaps once the label is allowed to stretch."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Resize and isinstance(obj, QLabel):
+            h = obj.heightForWidth(obj.width())
+            if h > 0 and obj.minimumHeight() != h:
+                obj.setFixedHeight(h)
+        return False
+
+
 class GameDetailsPanel(QFrame):
     """Classic's side panel for the selected game: big cover, play time,
     enhancement status, recent sessions and the actions for it. Cross-fades
@@ -7347,6 +7428,14 @@ class GameDetailsPanel(QFrame):
         f.setBold(True)
         self.title.setFont(f)
         lay.addWidget(self.title)
+        self.region = QLabel()          # flag and country, like PCSX2's game list
+        self.region_flag = QLabel()
+        region_row = QHBoxLayout()
+        region_row.setSpacing(6)
+        region_row.addWidget(self.region_flag)
+        region_row.addWidget(self.region)
+        region_row.addStretch(1)
+        lay.addLayout(region_row)
         self.meta = QLabel()
         self.meta.setWordWrap(True)
         self.meta.setObjectName(theme.OBJ_MUTED_LABEL)
@@ -7373,10 +7462,8 @@ class GameDetailsPanel(QFrame):
         self.btn_enh = QPushButton("Enhancements")
         set_icon(self.btn_enh, "enhance")
         self.btn_enh.clicked.connect(self.lib._sync_selected)
-        row1 = QHBoxLayout()
-        row1.addWidget(self.btn_play, 1)
-        row1.addWidget(self.btn_enh, 1)
-        lay.addLayout(row1)
+        self.btn_play.setMinimumHeight(self.btn_play.sizeHint().height() + 8)
+        lay.addWidget(self.btn_play)
         self.btn_gfx = QPushButton("Game Settings")
         set_icon(self.btn_gfx, "settings")
         self.btn_gfx.clicked.connect(self.lib._open_graphics)
@@ -7387,10 +7474,18 @@ class GameDetailsPanel(QFrame):
         set_icon(self.btn_col, "view_grid")
         self.btn_col.clicked.connect(lambda: self.lib._collections_menu().exec(
             self.btn_col.mapToGlobal(self.btn_col.rect().bottomLeft())))
-        row2 = QHBoxLayout()
-        for b in (self.btn_gfx, self.btn_fav, self.btn_col):
-            row2.addWidget(b, 1)
-        lay.addLayout(row2)
+        # Two columns that share the panel's width: the buttons never ask for
+        # more room than the panel has, so nothing gets cut off at the edge.
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(6)
+        for i, b in enumerate((self.btn_enh, self.btn_gfx, self.btn_fav, self.btn_col)):
+            b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            b.setMinimumWidth(0)
+            grid.addWidget(b, i // 2, i % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
 
         self.status = QLabel()
         self.status.setTextFormat(Qt.RichText)
@@ -7505,6 +7600,8 @@ class GameDetailsPanel(QFrame):
                   self.history.parentWidget(), self.compat.parentWidget(), self.ach.parentWidget()):
             w.setVisible(has)
         if not has:
+            self.region.hide()
+            self.region_flag.hide()
             self._shown = None
             return
         if self._shown != game.serial:
@@ -7516,7 +7613,15 @@ class GameDetailsPanel(QFrame):
         self.cover.setPixmap(self._rounded_cover(game))
         self.title.setText(d["title"])
         crc = f"CRC {d['crc']}" + (" (from your disc)" if d["crcSource"] == "disc" else "") if d["crc"] else "CRC unknown"
-        self.meta.setText("  ·  ".join(x for x in (d["serial"], d["region"], crc) if x))
+        pm = flags.flag_pixmap(d["region"], 15)
+        self.region_flag.setVisible(pm is not None)
+        if pm is not None:
+            self.region_flag.setPixmap(pm)
+        muted = theme.CLASSIC["muted"]
+        self.region.setText(f"{html.escape(d.get('country') or '')} <span style='color:{muted}; font-size:small'>"
+                            f"{html.escape(d['region'] or '')}</span>" if d["region"] else "")
+        self.region.setVisible(bool(d["region"]))
+        self.meta.setText("  ·  ".join(x for x in (d["serial"], crc) if x))
         chips = []
         if d["favorite"]:
             fav, tag = theme.CLASSIC["fav"], theme.CLASSIC["tag"]
@@ -8656,8 +8761,13 @@ class LibraryView(QWidget):
             # Copying runs alongside PCSX2's start-up; PCSX2 only reads the cards then.
             threading.Thread(target=self._backup_saves, args=(game, data_dir, "Before playing"),
                              daemon=True).start()
+        # After PCSX2 quit straight away in batch mode, start once without it so
+        # PCSX2's own message about why stays on screen (see _finish_running_game).
+        retry = getattr(self, "_retry_without_batch", False)
+        batch = t.opt_batch.isChecked() and not retry
+        self._retry_without_batch = False
         cmd = pcsx2_setup.launch_command(exe, game.source_path, fullscreen=t.opt_fullscreen.isChecked(),
-                                         batch=t.opt_batch.isChecked())
+                                         batch=batch)
         env = None
         skip = self.skip_layers_for(game.serial)
         if skip:
@@ -8669,6 +8779,13 @@ class LibraryView(QWidget):
             return
         self._finish_running_game()
         self._running = (game.serial, time.time(), proc)
+        self._running_batch = batch
+        self.bp.set_playing(True)
+        # Like other launchers: get out of the way while the game runs. A
+        # minimized window draws nothing, so PCTX costs the game nothing.
+        # (Not on a retry: PCTX's message about it has to stay visible.)
+        if t.opt_minimize.isChecked() and not retry:
+            QTimer.singleShot(1200, self._minimize_for_game)
         self._play_timer.start()
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.bp.show_toast(f"Starting {game.title or game.serial}…")
@@ -8729,6 +8846,38 @@ class LibraryView(QWidget):
         except Exception as e:
             logger.warning(f"[saves] backup for {game.serial} failed: {e}")
 
+    def _minimize_for_game(self):
+        w = self.window()
+        if self._running and self._running[2].poll() is None and not w.isMinimized():
+            self._restore_state = w.windowState()
+            w.showMinimized()
+
+    def _restore_after_game(self):
+        state = getattr(self, "_restore_state", None)
+        if state is None:
+            return
+        self._restore_state = None
+        w = self.window()
+        w.setWindowState((state & ~Qt.WindowMinimized) | Qt.WindowActive)
+        w.show()
+        w.raise_()
+        w.activateWindow()
+
+    def _pcsx2_quit_at_once(self, serial: str):
+        """In batch mode PCSX2 closes as soon as a game fails to start, so its
+        error message vanishes with it. Start the game again without batch mode,
+        so PCSX2 stays open and says what's wrong."""
+        if self._running or serial not in self.games:
+            return
+        self._selected_serial = serial
+        self._retry_without_batch = True
+        self._launch_in_pcsx2()
+        if self._running:
+            msg = ("PCSX2 closed straight away, which usually means it couldn't start the game. PCTX opened it "
+                   "again and this time PCSX2 stays open, so it can show you what went wrong.")
+            self._notify(msg + "\n\nIf it's the disc image, try opening the same file in PCSX2 with "
+                         "File > Start File, or scan the folder again in PCTX.", "The game didn't start")
+
     def _poll_running_game(self):
         if self._running and self._running[2].poll() is not None:
             self._finish_running_game()
@@ -8737,14 +8886,22 @@ class LibraryView(QWidget):
         """PCSX2 closed (or another game was started): log the session."""
         if not self._running:
             return
-        serial, started, _proc = self._running
+        serial, started, proc = self._running
         self._running = None
         self._play_timer.stop()
-        self.meta.record_session(serial, started, time.time())
+        self.bp.set_playing(False)
+        if proc.poll() is not None:
+            self._restore_after_game()
         data_dir = self.parent.settings_tab.user_dir.text().strip()
         crashes = crashdoctor.crash_reports(data_dir, since=started - 2)
+        quit_at_once = (proc.poll() is not None and time.time() - started < QUIT_AT_ONCE_SECONDS
+                        and getattr(self, "_running_batch", False))
+        if not quit_at_once:
+            self.meta.record_session(serial, started, time.time())
         if crashes:
             QTimer.singleShot(400, lambda: self._pcsx2_crashed(serial, crashes[0]))
+        elif quit_at_once:
+            QTimer.singleShot(0, lambda: self._pcsx2_quit_at_once(serial))
         self._refresh_timer.start()
         if hasattr(self, "details") and serial == self._selected_serial:
             self.details.show_game(self._selected_game())
@@ -8818,10 +8975,14 @@ class LibraryView(QWidget):
                 v = default
             out[key] = v
         out["resolved_theme"] = theme.resolve_variant(out["theme"])
+        out["minimize"] = self.parent.settings_tab.opt_minimize.isChecked()
         return out
 
     def _rpc_set_pref(self, a: dict) -> dict:
         key = a.get("key")
+        if key == "minimize":     # shared with Classic's Settings
+            self.parent.settings_tab.opt_minimize.setChecked(bool(a.get("value")))
+            return self._rpc_prefs()
         if key not in self.BP_PREFS:
             return {"error": f"unknown preference {key!r}"}
         app_settings().setValue(f"bp/{key}", a.get("value"))
@@ -8885,6 +9046,7 @@ class LibraryView(QWidget):
         now = time.time()
         return {
             "serial": g.serial, "title": self.display_title(g), "region": region_for_serial(g.serial),
+            "flag": flags.flag_svg(region_for_serial(g.serial)), "country": flags.COUNTRY.get(region_for_serial(g.serial), ""),
             "crc": g.crc or "", "crcSource": g.crc_source or "",
             "file": os.path.basename(g.source_path) if g.source_path else "",
             "launchable": self._can_launch(g), "favorite": g.serial in self.meta.favorites,
@@ -9535,7 +9697,8 @@ class LibraryView(QWidget):
             log.append(f"Online search: {len(gh_all) + len(ia_all)} hit(s) for {', '.join(repr(v) for v in variants) or 'the title'}; "
                        f"{len(found) - len(curated)} look like this game" + (f", {dropped} unrelated hit(s) hidden." if dropped > 0 else "."))
         if textures_dir and texture_upscale.has_dumped_textures(textures_dir, game.serial):
-            found.append({'name': 'AI upscale of your own dumped textures (Real-ESRGAN)', 'ai_upscale': True,
+            m = texture_upscale.model(app_settings().value("upscale/model", texture_upscale.DEFAULT_MODEL, str))
+            found.append({'name': f'AI upscale of your own dumped textures ({m.label})', 'ai_upscale': True,
                           'verified': True, 'confidence': 'fallback', 'score': 1})
             log.append("PCSX2 has dumped this game's textures, so an AI upscale is offered too.")
         for c in found:
@@ -9994,7 +10157,7 @@ class LibraryView(QWidget):
                 except mega.MegaError as e:
                     return f"Textures: couldn't download '{display_name}' from MEGA: {e}."
             else:
-                resp = requests.get(download_url, timeout=60, stream=True, headers={'User-Agent': USER_AGENT})
+                resp = net.get(download_url, timeout=60, stream=True, headers={'User-Agent': USER_AGENT})
                 resp.raise_for_status()
                 total = int(resp.headers.get('content-length') or 0)
                 got = 0
@@ -10455,14 +10618,21 @@ class LibraryView(QWidget):
         dst_dir = texture_upscale.replacement_textures_dir(textures_dir, game.serial)
         tools_dir = os.path.join(os.path.expanduser('~'), '.pcsx2_manager_tools')
         os.makedirs(tools_dir, exist_ok=True)
+        st = app_settings()
+        m = texture_upscale.model(st.value("upscale/model", texture_upscale.DEFAULT_MODEL, str))
         progress("Preparing Real-ESRGAN…")
         exe = texture_upscale.ensure_realesrgan_binary(tools_dir, progress_cb=progress)
         if not exe:
             return "Textures: couldn't get Real-ESRGAN (check your internet connection)."
-        progress("Upscaling textures… this can take a few minutes for a large dump.")
-        ok, msg = texture_upscale.upscale_textures(exe, src_dir, dst_dir, scale=4)
+        name = texture_upscale.ensure_model(exe, m.key, progress_cb=progress)
+        if not name:
+            return f"Textures: couldn't get the {m.label} model (check your internet connection)."
+        ok, msg = texture_upscale.upscale_textures(
+            exe, src_dir, dst_dir, model_key=m.key, model_name=name, output_scale=int(st.value("upscale/scale", 4)),
+            tta=setting_flag("upscale/tta", False), min_size=16 if setting_flag("upscale/skip_small", True) else 0,
+            progress_cb=progress)
         if ok:
-            return f"Textures: {msg} (AI-upscaled from your dumped textures with Real-ESRGAN)."
+            return f"Textures: {msg} Model: {m.label}."
         return f"Textures: {msg}"
 
     def _offer_save_texture_source(self, serial: str, entry: dict, download_url: str):

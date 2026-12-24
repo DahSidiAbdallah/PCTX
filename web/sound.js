@@ -42,6 +42,18 @@ export class Sounds {
       const wet = this._ctx.createGain();
       wet.gain.value = 0.55;
       this._hall.connect(wet); wet.connect(this._master);
+      // A small, short room for UI sounds: just enough air that they don't sound dry and digital.
+      const rlen = Math.floor(this._ctx.sampleRate * 0.45);
+      const rir = this._ctx.createBuffer(2, rlen, this._ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const x = rir.getChannelData(ch);
+        for (let i = 0; i < rlen; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rlen, 5);
+      }
+      this._room = this._ctx.createConvolver();
+      this._room.buffer = rir;
+      const rwet = this._ctx.createGain();
+      rwet.gain.value = 0.35;
+      this._room.connect(rwet); rwet.connect(this._master);
     }
     if (this._ctx.state === 'suspended') this._ctx.resume();
     this._master.gain.value = this.volume * 0.9;
@@ -96,6 +108,54 @@ export class Sounds {
     });
   }
 
+  // A soft mallet note: a sine with a quick FM "strike" that fades into a pure
+  // tone, low-passed as it decays. Sounds like a small marimba or glass key.
+  _mallet(freq, start, dur, peak, { pan = 0, room = 0.25, bright = 2.0 } = {}) {
+    const c = this._ctx, o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain();
+    const g = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner ? c.createStereoPanner() : null;
+    o.type = 'sine'; o.frequency.value = freq;
+    m.type = 'sine'; m.frequency.value = freq * 3.5;
+    mg.gain.setValueAtTime(freq * bright, start);
+    mg.gain.exponentialRampToValueAtTime(0.01, start + Math.min(0.09, dur * 0.6));
+    m.connect(mg); mg.connect(o.frequency);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(Math.min(16000, freq * 8), start);
+    f.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 1.5), start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(peak, start + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(f); f.connect(g);
+    let out = g;
+    if (p) { p.pan.value = pan; g.connect(p); out = p; }
+    out.connect(this._master);
+    if (room) { const r = c.createGain(); r.gain.value = room; out.connect(r); r.connect(this._room); }
+    o.start(start); m.start(start); o.stop(start + dur + 0.03); m.stop(start + dur + 0.03);
+  }
+
+  // A tiny noise transient: the "click" of a physical key.
+  _click(start, peak, freq = 4200, dur = 0.012) {
+    const c = this._ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this._noise;
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2;
+    g.gain.setValueAtTime(peak, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    s.connect(f); f.connect(g); g.connect(this._master);
+    s.start(start, Math.random() * 0.2); s.stop(start + dur + 0.01);
+  }
+
+  // A low, padded thump for "you can't go further".
+  _thud(start, peak) {
+    const c = this._ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(150, start); o.frequency.exponentialRampToValueAtTime(70, start + 0.12);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(peak, start + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+    o.connect(g); g.connect(this._master);
+    o.start(start); o.stop(start + 0.16);
+    this._click(start, peak * 0.25, 900, 0.03);
+  }
+
   _whoosh(start, dur, peak, from, to) {
     const c = this._ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this._noise;
@@ -119,46 +179,58 @@ export class Sounds {
     if (!c) return;
     const t = c.currentTime + 0.005;
     switch (name) {
-      case 'move':
-        this._tone('sine', 1320, 1180, t, 0.045, 0.11);
-        this._tone('triangle', 2640, 2400, t, 0.02, 0.025);
+      case 'move': {
+        // a soft key tick; a hair of pitch variation keeps fast scrolling from sounding robotic
+        const v = 1 + (Math.random() - 0.5) * 0.03;
+        this._click(t, 0.05, 5200);
+        this._mallet(1568 * v, t, 0.07, 0.07, { room: 0.12, bright: 1.2 });
         break;
+      }
       case 'select':
-        this._tone('triangle', 740, 740, t, 0.07, 0.16);
-        this._tone('triangle', 1110, 1110, t + 0.055, 0.11, 0.16);
+        this._click(t, 0.06, 3800);
+        this._mallet(784, t, 0.16, 0.14, { pan: -0.08 });
+        this._mallet(1175, t + 0.055, 0.22, 0.12, { pan: 0.08 });
         break;
       case 'back':
-        this._tone('triangle', 880, 880, t, 0.06, 0.13);
-        this._tone('triangle', 587, 587, t + 0.05, 0.1, 0.13);
+        this._click(t, 0.04, 3000);
+        this._mallet(1047, t, 0.12, 0.1, { pan: 0.08 });
+        this._mallet(698, t + 0.05, 0.18, 0.1, { pan: -0.08 });
         break;
       case 'tab':
-        this._whoosh(t, 0.16, 0.09, 900, 3200);
-        this._tone('sine', 1560, 1560, t + 0.02, 0.05, 0.06);
+        this._whoosh(t, 0.18, 0.06, 700, 3600);
+        this._mallet(1319, t + 0.03, 0.12, 0.07, { room: 0.3 });
         break;
       case 'toggle':
-        this._tone('square', 1500, 1500, t, 0.018, 0.035);
-        this._tone('sine', 980, 1240, t, 0.06, 0.1);
+        this._click(t, 0.08, 2600, 0.018);
+        this._mallet(1397, t + 0.012, 0.09, 0.08, { room: 0.1, bright: 0.8 });
         break;
       case 'bump':
-        this._tone('sine', 190, 140, t, 0.08, 0.16);
+        this._thud(t, 0.22);
         break;
       case 'error':
-        this._tone('square', 196, 196, t, 0.09, 0.05);
-        this._tone('square', 185, 185, t + 0.11, 0.12, 0.05);
+        this._mallet(311, t, 0.2, 0.13, { bright: 3.2, room: 0.2 });
+        this._mallet(294, t + 0.12, 0.28, 0.12, { bright: 3.2, room: 0.2 });
         break;
       case 'open':
-        this._whoosh(t, 0.22, 0.06, 500, 2400);
-        this._tone('sine', 660, 990, t, 0.14, 0.08);
+        this._whoosh(t, 0.24, 0.045, 500, 2600);
+        this._mallet(880, t + 0.02, 0.18, 0.08, { pan: -0.1, room: 0.35 });
+        this._mallet(1319, t + 0.07, 0.24, 0.07, { pan: 0.1, room: 0.35 });
         break;
       case 'close':
-        this._whoosh(t, 0.18, 0.05, 2400, 600);
+        this._whoosh(t, 0.2, 0.04, 2600, 600);
+        this._mallet(988, t, 0.14, 0.06, { room: 0.25 });
         break;
       case 'success':
-        [659, 830, 988].forEach((f, i) => this._tone('triangle', f, f, t + i * 0.07, 0.16, 0.12));
+        [784, 988, 1175, 1568].forEach((f, i) =>
+          this._mallet(f, t + i * 0.065, 0.42 - i * 0.05, 0.11, { pan: -0.15 + i * 0.1, room: 0.45 }));
         break;
       case 'launch':
-        [523, 659, 784, 1047].forEach((f, i) => this._tone('triangle', f, f, t + i * 0.06, 0.45 - i * 0.05, 0.12));
-        this._whoosh(t + 0.05, 0.5, 0.05, 400, 5000);
+        // a rising arpeggio that blooms into the hall as the game starts
+        [523, 659, 784, 1047, 1319].forEach((f, i) =>
+          this._mallet(f, t + i * 0.055, 0.7 - i * 0.07, 0.11, { pan: -0.2 + i * 0.1, room: 0.5 }));
+        this._voice('sine', 261.6, t, 0.08, 1.0, 0.07, { dry: 0.7, wet: 0.8 });
+        this._voice('sine', 392, t + 0.05, 0.08, 0.9, 0.05, { dry: 0.6, wet: 0.8 });
+        this._whoosh(t + 0.05, 0.6, 0.045, 400, 6000);
         break;
       case 'boot':
         this._boot(t);

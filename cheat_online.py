@@ -13,6 +13,7 @@ Implementations are best-effort. Network access is optional.
 import os
 import re
 import json
+import net
 
 try:
     import requests
@@ -26,7 +27,7 @@ def _safe_get(url, timeout=10, headers=None):
     if not requests:
         return None
     try:
-        return requests.get(url, timeout=timeout, headers=headers or {})
+        return net.get(url, timeout=timeout, headers=headers or {})
     except Exception:
         return None
 

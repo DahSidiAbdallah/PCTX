@@ -538,3 +538,35 @@ def test_columns_can_be_hidden_and_remembered(window):
     lv._set_column_visible(lv.COL_REGION, False)
     assert main.app_settings().value("ui/hidden_columns_v2", "", str) == "Region"
     lv._set_column_visible(lv.COL_REGION, True)
+
+
+def test_pcsx2_quitting_at_once_in_batch_mode_starts_again_without_it(window, tmp_path, monkeypatch):
+    """In batch mode PCSX2 closes as soon as a game fails to start, taking its
+    error message with it; PCTX opens it again without batch mode."""
+    import time as _t
+    lv = window.library_view
+    lv.games["SLUS-1"] = main.GameEntry(serial="SLUS-1", title="X")
+    calls, notes, sessions = [], [], []
+
+    class Done:
+        def poll(self):
+            return 0
+
+    def fake_launch():
+        calls.append(getattr(lv, "_retry_without_batch", False))
+        lv._retry_without_batch = False
+        lv._running = ("SLUS-1", _t.time(), Done())
+        lv._running_batch = False
+
+    monkeypatch.setattr(lv, "_launch_in_pcsx2", fake_launch)
+    monkeypatch.setattr(lv, "_notify", lambda text, title="", warn=False: notes.append(title))
+    monkeypatch.setattr(lv.meta, "record_session", lambda *a: sessions.append(a))
+    window.settings_tab.user_dir.setText(str(tmp_path))
+    lv._running, lv._running_batch = ("SLUS-1", _t.time(), Done()), True
+    lv._finish_running_game()
+    QApplication.processEvents()
+    assert calls == [True] and notes == ["The game didn't start"] and sessions == []
+    # the retry itself wasn't in batch mode, so it doesn't loop
+    lv._finish_running_game()
+    QApplication.processEvents()
+    assert calls == [True] and len(sessions) == 1

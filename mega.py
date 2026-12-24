@@ -13,6 +13,8 @@ import re
 import struct
 from typing import Callable, Optional, Tuple
 
+import net
+
 API = "https://g.api.mega.co.nz/cs"
 
 _FILE_LINK = re.compile(r"mega(?:\.co)?\.nz/(?:file/([\w-]{8})#([\w-]{43})|#!([\w-]{8})!([\w-]{43}))")
@@ -111,7 +113,7 @@ def download(url: str, dest: str, user_agent: str, progress: Callable[[int, int]
     info = file_info(url, user_agent)
     _fid, key_b64 = parse_link(url)
     decrypt = decryptor(key_b64)
-    r = requests.get(info["url"], stream=True, timeout=60, headers={"User-Agent": user_agent})
+    r = net.get(info["url"], stream=True, timeout=60, headers={"User-Agent": user_agent})
     if r.status_code == 509:
         raise MegaError(_ERRORS[-17])
     r.raise_for_status()

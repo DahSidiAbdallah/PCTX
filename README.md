@@ -57,7 +57,16 @@ Results are cached, so PCTX mostly goes online when it needs something new, plus
 
 ## AI-upscaled textures (optional)
 
-If nobody has made a texture pack for a game, PCTX can make one from the game's own textures. It uses [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), a separate open-source AI upscaler by Xintao Wang and contributors. All credit for the upscaling goes to them.
+If nobody has made a texture pack for a game, PCTX can make one from the game's own textures. It runs [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s ncnn-vulkan program, a separate open-source AI upscaler by Xintao Wang and contributors, with a model you pick in **Settings > AI texture upscaling**:
+
+- **Sharp** ([4x-UltraSharp](https://openmodeldb.info/models/4x-UltraSharp) by Kim2091), the default: crisp edges and text, keeps the grain of surfaces.
+- **Natural detail** (Remacri by Foolhardy): softer, adds believable fine detail.
+- **Fast** (4xLSDIRCompactC3 by Phhofm): about five times faster, for games with tens of thousands of textures.
+- **Cartoon** and **Smooth**: Real-ESRGAN's own models, for cel-shaded games and for very noisy textures.
+
+The community models come from the [Upscayl](https://github.com/upscayl/upscayl) project's repositories. All credit goes to their authors, and each model keeps its own license.
+
+You can also choose 4x or 2x output, an extra quality pass, and whether tiny textures are skipped.
 
 It's off unless you ask for it:
 
@@ -65,7 +74,7 @@ It's off unless you ask for it:
 2. Play the game for a while. Only the textures PCSX2 saved can be upscaled.
 3. Open **Enhancements > Texture Packs**, choose **AI upscale of your own dumped textures (Real-ESRGAN)** and hit **Apply**.
 
-The first time you do this, PCTX downloads Real-ESRGAN from its GitHub releases page and keeps it in `.pcsx2_manager_tools` in your user folder. The upscaling runs on your own graphics card, and the results go in PCSX2's `textures/<serial>/replacements` folder. Your textures are never uploaded.
+The first time you do this, PCTX downloads Real-ESRGAN (45 MB) from its GitHub releases page, plus the model you picked, and keeps them in `.pcsx2_manager_tools` in your user folder. Every download is a fixed version checked against a known SHA-256 hash. The upscaling runs on your own graphics card, and the results go in PCSX2's `textures/<serial>/replacements` folder. Your textures are never uploaded. If you play more and dump more textures, running it again only upscales the new ones.
 
 **Use recommended** never picks this option. AI upscaling can also get text, faces and fine patterns wrong, so a pack made by hand will usually look better. To undo it, choose **Remove it** in the same tab.
 

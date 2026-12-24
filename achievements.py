@@ -14,6 +14,7 @@ import json
 import os
 import time
 from typing import Callable, Dict, Optional
+import net
 
 API = "https://retroachievements.org/API/"
 PS2_CONSOLE = 21           # RC_CONSOLE_PLAYSTATION_2 in rcheevos/include/rc_consoles.h
@@ -30,7 +31,7 @@ def _get(endpoint: str, params: dict, user_agent: str, http=None) -> object:
     if http is not None:
         return http(endpoint, params)
     import requests
-    r = requests.get(API + endpoint, params=params, headers={"User-Agent": user_agent}, timeout=30)
+    r = net.get(API + endpoint, params=params, headers={"User-Agent": user_agent}, timeout=30)
     if r.status_code == 401:
         raise RAError("RetroAchievements didn't accept the username or web API key.")
     if r.status_code == 429:

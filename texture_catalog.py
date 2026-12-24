@@ -26,6 +26,7 @@ import re
 import time
 import zipfile
 from typing import Callable, Dict, List, Optional
+import net
 
 CATALOG_ZIP = "https://codeload.github.com/ps2ktxpak/catalog/zip/refs/heads/main"
 CATALOG_PAGE = "https://ps2ktxpak.github.io/catalog/"
@@ -35,7 +36,7 @@ _CACHE_NAME = "texture_catalog.json"
 
 def _http_get(url: str, timeout: int = 60) -> bytes:
     import requests
-    r = requests.get(url, headers={"User-Agent": "PCTX (PCSX2 companion app)"}, timeout=timeout)
+    r = net.get(url, headers={"User-Agent": "PCTX (PCSX2 companion app)"}, timeout=timeout)
     r.raise_for_status()
     return r.content
 
