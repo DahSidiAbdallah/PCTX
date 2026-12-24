@@ -226,7 +226,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.4"
+APP_VERSION = "1.2.5"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -8768,10 +8768,10 @@ class LibraryView(QWidget):
         self._retry_without_batch = False
         cmd = pcsx2_setup.launch_command(exe, game.source_path, fullscreen=t.opt_fullscreen.isChecked(),
                                          batch=batch)
-        env = None
+        env = pcsx2_setup.launch_env()
         skip = self.skip_layers_for(game.serial)
         if skip:
-            env = crashdoctor.launch_env(skip, crashdoctor.scan(exe))
+            env = crashdoctor.launch_env(skip, crashdoctor.scan(exe), base=env)
         try:
             proc = subprocess.Popen(cmd, cwd=os.path.dirname(exe), env=env)
         except Exception as e:

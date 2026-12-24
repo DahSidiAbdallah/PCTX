@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import dataclass, field
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 EXE_NAMES = ("pcsx2-qt.exe", "pcsx2-qtx64.exe", "pcsx2-qtx64-avx2.exe", "pcsx2.exe", "pcsx2x64.exe",
              "pcsx2x64-avx2.exe")
@@ -220,6 +221,31 @@ def check(exe: str, data_dir: str) -> Readiness:
     elif not r.has_ini:
         r.problems.append("PCSX2 hasn't been set up yet. Open it once and finish its first-run setup.")
     return r
+
+
+# Set by the packaged PCTX for its own Qt. PCSX2 is a Qt program too, and if it
+# inherits these it loads PCTX's Qt plugins (a different Qt version) and crashes
+# right after its window opens.
+_OWN_QT_VARS = ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORM",
+                "QTWEBENGINEPROCESS_PATH", "QTWEBENGINE_RESOURCES_PATH", "QTWEBENGINE_LOCALES_PATH",
+                "QTWEBENGINE_CHROMIUM_FLAGS", "QTWEBENGINE_DISABLE_SANDBOX")
+
+
+def launch_env(base: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """The environment to start PCSX2 with: PCTX's own, minus what the packaged
+    app added for itself (its Qt settings and its folder on PATH)."""
+    env = dict(os.environ if base is None else base)
+    for k in _OWN_QT_VARS:
+        env.pop(k, None)
+    for k in list(env):
+        if k.startswith("_PYI") or k.startswith("_MEIPASS"):
+            env.pop(k)
+    own = getattr(sys, "_MEIPASS", None)
+    if own and env.get("PATH"):
+        norm = os.path.normcase(os.path.normpath(own))
+        env["PATH"] = os.pathsep.join(d for d in env["PATH"].split(os.pathsep)
+                                      if d and os.path.normcase(os.path.normpath(d)) != norm)
+    return env
 
 
 def launch_command(exe: str, disc: str, fullscreen: bool = False, batch: bool = False,

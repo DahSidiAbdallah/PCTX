@@ -570,3 +570,15 @@ def test_pcsx2_quitting_at_once_in_batch_mode_starts_again_without_it(window, tm
     lv._finish_running_game()
     QApplication.processEvents()
     assert calls == [True] and len(sessions) == 1
+
+
+def test_pcsx2_does_not_inherit_the_packaged_apps_qt_settings(monkeypatch):
+    """The installed PCTX points Qt at its own plugins; PCSX2 crashed loading them."""
+    import sys
+    import pcsx2_setup
+    own = r"C:\Program Files\PCTX\_internal"
+    monkeypatch.setattr(sys, "_MEIPASS", own, raising=False)
+    env = pcsx2_setup.launch_env({
+        "QT_PLUGIN_PATH": own + r"\PySide6\plugins", "QML2_IMPORT_PATH": "x", "_PYI_APPLICATION_HOME_DIR": own,
+        "PATH": own + r";C:\Windows\system32", "HOME": "h"})
+    assert env == {"PATH": r"C:\Windows\system32", "HOME": "h"}
