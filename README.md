@@ -112,6 +112,10 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Found a bug or have a question?
+
+If something doesn't work, please [open an issue](https://github.com/DahSidiAbdallah/PCTX/issues/new) and say what you did, what happened, and which PCTX and PCSX2 versions you use. For questions, ideas or just to share your setup, head to [Discussions](https://github.com/DahSidiAbdallah/PCTX/discussions).
+
 ## Contributing
 
 Bug reports and pull requests are welcome. Have a look at [CONTRIBUTING.md](CONTRIBUTING.md) first.
