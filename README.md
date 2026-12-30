@@ -1,109 +1,160 @@
-﻿<p align="center">
-  <img src="logo.png" alt="PCTX" width="440">
+<p align="center"><img src="logo.png" width="420" alt="PCTX"></p>
+
+<p align="center"><b>Patches, cheats and HD texture packs for your PS2 games, matched to your disc and switched on in PCSX2 for you.</b></p>
+
+<p align="center">
+<a href="https://pctx.netlify.app/"><b>Website</b></a> |
+<a href="https://github.com/DahSidiAbdallah/PCTX/releases/latest"><b>Download</b></a> |
+<a href="https://github.com/DahSidiAbdallah/PCTX/discussions"><b>Discussions</b></a> |
+<a href="#features">Features</a> |
+<a href="#install">Install</a> |
+<a href="#ai-upscaling-optional">AI upscaling</a> |
+<a href="#faq">FAQ</a> |
+<a href="#known-issues">Help</a> |
+<a href="#contributing">Contributing</a> |
+<a href="#credits">License + Credits</a>
 </p>
 
-PCTX is a companion app for PCSX2. It keeps track of your PS2 games and makes it easy to add patches, cheats and HD texture packs to them, without digging through folders or renaming `.pnach` files by hand.
+PCTX is a free Windows companion app for [PCSX2](https://pcsx2.net), the PlayStation 2 emulator. It keeps track of your PS2 games and adds patches, cheats and HD texture packs to them, so you don't have to dig through folders or rename `.pnach` files by hand.
 
-- **A setup guide that does the work for you**: the first time you open PCTX, it finds PCSX2 and your BIOS, asks where your games are, checks your controller and offers to set every game up. Then press **Play** and your games start in PCSX2 straight from PCTX.
-- **Texture packs from MEGA and MediaFire, installed for you**: MEGA packs download and install straight from PCTX. MediaFire, which only gives files to a browser, opens in PCTX's own small download window: click MediaFire's download button and PCTX installs the pack as soon as it's done. No saving or unzipping by hand.
+It was always a hassle to install cheats, hunt down the right fix for one game and remember which patch goes where. PCTX is a way of making that easier.
 
-It runs on Windows. It doesn't come with any games, BIOS files or emulator code.
+**Don't want to pick things one by one?** Press **Use recommended** on a game. It chooses the safe improvements for your disc, like widescreen, no-interlacing and bug fixes, plus a texture pack if there's a good match. It never picks cheats.
 
-## Not affiliated with PCSX2
+PCSX2 is what runs your games, and all credit for the emulator goes to the PCSX2 team. You can see PCTX in action on [the website](https://pctx.netlify.app/).
 
-PCTX is not made by, affiliated with, or endorsed by the PCSX2 team. PCSX2 is their project and all credit for the emulator goes to them.
+> [!IMPORTANT]
+> PCTX **does not include any games, BIOS files or emulator code**. You need PCSX2, your own BIOS and your own games.
 
-We just always found it a hassle to install cheats, hunt down the right fixes for a specific game and keep track of which patches go where. PCTX is our way of making that easier, or at least our best try at it.
+> [!NOTE]
+> PCTX is not made by, affiliated with or endorsed by the PCSX2 team.
 
-## What you can do with it
+## Features
 
-Point it at the folder with your disc images and it builds a library with cover art. For each game you get a page showing how long you've played it, when you last played, and what's installed.
+### For each game
 
-The Enhancements screen pulls together widescreen and no-interlacing patches, bug fixes, cheats and texture packs for that game. If you don't want to think about it, hit **Use recommended**. PCTX reads the CRC straight from your disc image, so what it installs matches your exact copy, and it switches everything on in PCSX2 so it actually works the next time you boot the game.
+**Patches and cheats**
+- Widescreen, no-interlacing, 60 FPS and bug fix patches from PCSX2's official collection
+- Cheats from GameHacking.org, two community collections and a built-in list, with duplicates merged
+- The CRC is read straight from your `.iso`, `.bin` or `.cso` file, so what gets installed matches your exact copy
+- Everything you choose is switched on in PCSX2 too, so it works the next time you start the game
 
-Press **Play** to start a game in PCSX2 straight from PCTX, in a window or fullscreen.
+**Texture packs**
+- Over a thousand packs from the PS2 texture pack catalog, a hand-checked list, and searches on GitHub and the Internet Archive
+- Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain download and install in one go (`.zip`, `.7z` and `.rar`)
+- MediaFire, forum threads and similar pages open in a small PCTX window. Click the site's own download button and PCTX installs the pack when it's done
+- Paid packs link to the creator's page
+- One pack can be shared between two versions of a game, such as Europe and USA, without copying it
 
-**Game Settings** covers what's worth changing per game: resolution, renderer, aspect ratio, filtering, blending, texture preloading, the emulation speed hacks (MTVU, EE cycle rate and skipping, fast disc loading) and which controller profile the game uses. Pick **Best quality**, **Balanced** or **Runs smoothly** and PCTX fills them in for your graphics card and what PCSX2's database says about the game. It can also create a standard gamepad profile if you don't have one.
+**Game Settings**
+- Resolution, renderer, aspect ratio, filtering, blending, texture preloading, speed hacks and controller profile, for one game at a time
+- **Best quality**, **Balanced** or **Runs smoothly** fills them in for your graphics card and what PCSX2's database says about the game
+- PCTX can make a standard gamepad profile if you don't have one
 
-Some things that save time across the whole library:
+**Game page**
+- Cover art, play time, when you last played and what's installed
+- How well the game runs according to PCSX2's database, the fixes PCSX2 already applies and any setting it recommends
+- Your [RetroAchievements](https://retroachievements.org) progress, once you add your username and web API key
 
-- **Set Up All Games** looks up every game at once and shows you a list of what it would install (patches, texture packs, cheats, settings for your PC) before doing anything. Nothing that's on gets switched off.
-- **New games come ready**: when a scan finds new games, PCTX offers to set them up, or does it automatically if you'd like.
-- **Check for Updates** finds newer patches, new cheats and changed texture-pack downloads for what you've installed. PCTX also checks quietly once a week.
-- **Save backups**: each time you start a game, PCTX copies the memory cards and that game's save states first. Restoring one backs up what's there now, so it can be undone.
-- **Shrink Disc Images** converts `.iso` and `.bin` files to CHD with MAME's `chdman`, checks each one, and only then moves the original to the Recycle Bin.
-- **When PCSX2 crashes**, PCTX reads PCSX2's crash report and tells you what caused it: a ReShade add-on, ReShade itself, an overlay (Steam, NVIDIA, RivaTuner, Discord, OBS), the graphics driver or PCSX2. Then it offers fixes in one click, like starting that game without ReShade (nothing on disk changes), turning off just the add-on that crashed, or switching the game to another renderer. **Tools > Troubleshoot PCSX2** also lists everything hooked into PCSX2 on your PC.
-- **What you already have is respected**: texture packs, cheats, patches and per-game settings already in PCSX2's folders are detected, kept, and never downloaded again unless you choose to replace them. If you have a game in two versions (say Europe and USA) and a pack for one of them, PCTX can share it with the other without copying it.
-- **RetroAchievements**: add your username and web API key in Settings and each game's page shows its achievements and your progress.
+### For your whole library
 
-You can also mark favorites, group games into your own collections, and search or sort the library.
+**Setup and updates**
+- A setup guide that finds PCSX2 and your BIOS, asks where your games are and checks your controller
+- **Set Up All Games** shows you a list of what it would install before it does anything, and nothing that's already on gets switched off
+- New games can be set up when a scan finds them, either after asking you or automatically
+- **Check for Updates** finds newer patches, new cheats and changed texture packs. PCTX also checks quietly once a week
 
-Each game's page also shows how well it runs according to PCSX2's own game database, the fixes PCSX2 already applies for it, and any setting PCSX2 recommends for it.
+**Looking after your files**
+- Memory cards and that game's save states are backed up each time you start a game. The newest five are kept, and restoring one can be undone. You can turn this off in Settings
+- Texture packs, cheats, patches and settings you already have in PCSX2 are found and kept, unless you choose to replace them
+- **Shrink Disc Images** turns `.iso` and `.bin` files into CHD with MAME's `chdman`, and checks each one before the original goes to the Recycle Bin
 
-## Where everything comes from
+**When PCSX2 crashes**
+- PCTX reads the crash report and tells you the likely cause: ReShade or one of its add-ons, an overlay (Steam, NVIDIA, RivaTuner, Discord, OBS), the graphics driver or PCSX2 itself
+- Then it offers a fix in one click, like starting that game without ReShade, turning off just the add-on that crashed, or switching the game to another renderer
+- **Tools > Troubleshoot PCSX2** lists everything hooked into PCSX2 on your PC
 
-PCTX doesn't host anything itself. It pulls from these places and puts the results together for you:
+**Playing and browsing**
+- **Play** starts a game in PCSX2 from PCTX, in a window or fullscreen
+- Favorites, your own collections, search and sorting
 
-- **Patches** (widescreen, no-interlacing, 60 FPS, bug fixes): PCSX2's official [patches repository](https://github.com/PCSX2/pcsx2_patches).
-- **Cheats**: [GameHacking.org](https://gamehacking.org), the biggest PS2 code database, plus two community `.pnach` collections on GitHub and a built-in list. Duplicates are merged.
-- **Texture packs**: the [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) (over a thousand packs), a hand-checked list, and searches on GitHub and the Internet Archive. Packs on GitHub, the Internet Archive, Google Drive, MEGA and Pixeldrain install in one go, including `.zip`, `.7z` and `.rar`. MediaFire, forum threads and similar pages go through PCTX's download window. Paid packs link to the creator's page.
-- **AI upscaling** (optional): [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), downloaded the first time you use it. See [below](#ai-upscaled-textures-optional).
-- **Compatibility and known fixes**: PCSX2's game database (`GameIndex.yaml`).
-- **Covers**: the [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) collection.
-- **Achievements**: [RetroAchievements](https://retroachievements.org), with your own account and key.
-- **CHD conversion**: `chdman` from [MAME](https://www.mamedev.org/release.html), which you download yourself.
+### Classic or Big Picture
 
-Results are cached, so PCTX mostly goes online when it needs something new, plus a quiet weekly check for updates. It has no analytics or tracking, and it doesn't upload your games, saves or textures. To find things, it does send game titles or serials to the sites above, and your RetroAchievements username and key go to RetroAchievements if you add them.
+- **Classic** is a normal desktop window, laid out a lot like PCSX2's own game list.
+- **Big Picture** is fullscreen and made for a controller and a TV, with an on-screen keyboard for search.
 
-## AI-upscaled textures (optional)
+Press **F11** to switch between them.
 
-If nobody has made a texture pack for a game, PCTX can make one from the game's own textures. It runs [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s ncnn-vulkan program, a separate open-source AI upscaler by Xintao Wang and contributors, with a model you pick in **Settings > AI texture upscaling**:
+## AI upscaling (optional)
 
-- **Sharp** ([4x-UltraSharp](https://openmodeldb.info/models/4x-UltraSharp) by Kim2091), the default: crisp edges and text, keeps the grain of surfaces.
-- **Natural detail** (Remacri by Foolhardy): softer, adds believable fine detail.
-- **Fast** (4xLSDIRCompactC3 by Phhofm): about five times faster, for games with tens of thousands of textures.
-- **Cartoon** and **Smooth**: Real-ESRGAN's own models, for cel-shaded games and for very noisy textures.
+If nobody has made a texture pack for a game, PCTX can make one from the game's own textures with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), a separate open-source AI upscaler by Xintao Wang and contributors. **It's off unless you ask for it**, and **Use recommended** never picks it.
 
-The community models come from the [Upscayl](https://github.com/upscayl/upscayl) project's repositories. All credit goes to their authors, and each model keeps its own license.
+**To use it:**
 
-You can also choose 4x or 2x output, an extra quality pass, and whether tiny textures are skipped.
+1. Turn on **Dump textures while playing** in PCTX's Settings. PCSX2 then saves the game's textures to your disk as you play. This slows PCSX2 down, so turn it off again when you're done.
+2. Play for a while. Only the textures PCSX2 saved can be upscaled.
+3. Open **Enhancements > Texture Packs**, choose **AI upscale of your own dumped textures** and press **Apply**.
 
-It's off unless you ask for it:
+**To undo it:** choose **Remove it** in the same tab.
 
-1. Turn on **Dump textures while playing** in PCTX's Settings. This is a PCSX2 option that saves a game's original textures to your disk as you play. It's off by default, and it slows PCSX2 down, so turn it off again when you're done.
-2. Play the game for a while. Only the textures PCSX2 saved can be upscaled.
-3. Open **Enhancements > Texture Packs**, choose **AI upscale of your own dumped textures (Real-ESRGAN)** and hit **Apply**.
+You can pick the model in **Settings > AI texture upscaling**:
 
-The first time you do this, PCTX downloads Real-ESRGAN (45 MB) from its GitHub releases page, plus the model you picked, and keeps them in `.pcsx2_manager_tools` in your user folder. Every download is a fixed version checked against a known SHA-256 hash. The upscaling runs on your own graphics card, and the results go in PCSX2's `textures/<serial>/replacements` folder. Your textures are never uploaded. If you play more and dump more textures, running it again only upscales the new ones.
+| Model | Good for |
+|---|---|
+| **Sharp** (default): [4x-UltraSharp](https://openmodeldb.info/models/4x-UltraSharp) by Kim2091 | Crisp edges and text, keeps the grain of surfaces |
+| **Natural detail**: Remacri by Foolhardy | Softer, with believable fine detail |
+| **Fast**: 4xLSDIRCompactC3 by Phhofm | Games with tens of thousands of textures, about five times faster |
+| **Cartoon** and **Smooth**: Real-ESRGAN's own models | Cel-shaded games, and very noisy textures |
 
-**Use recommended** never picks this option. AI upscaling can also get text, faces and fine patterns wrong, so a pack made by hand will usually look better. To undo it, choose **Remove it** in the same tab.
+You can also choose 4x or 2x, an extra quality pass, and whether tiny textures are skipped.
 
-## Classic and Big Picture
+The first time, PCTX downloads Real-ESRGAN (45 MB) and the model you picked into `.pcsx2_manager_tools` in your user folder. Each download is a fixed version, checked against a known SHA-256 hash. The upscaling runs on your own graphics card and your textures are never uploaded. The results go in PCSX2's `textures/<serial>/replacements` folder, and running it again only does the new ones.
 
-There are two ways to use it. Classic is a normal desktop window, laid out a lot like PCSX2's own game list. Big Picture is a fullscreen mode made for a controller and a TV, with an on-screen keyboard for search. Press **F11** to switch between them.
+AI upscaling can get text, faces and fine patterns wrong, so a pack made by hand will usually look better.
 
-## Download
+> [!NOTE]
+> Ready-made packs are separate from this. Most packs in the catalog are marked as AI upscales, and **Use recommended** can pick one of those. If you don't want it, choose **Leave it as it is** in the **Texture Packs** tab before you press **Apply**.
 
-Grab the latest version from the [Releases](https://github.com/DahSidiAbdallah/PCTX/releases) page. You'll need 64-bit Windows 10 or 11 and PCSX2 already installed.
+## Install
 
-- `PCTX-<version>-Setup.exe` installs it for your user account. No admin rights needed.
-- `PCTX-<version>-Windows-Portable.zip` is the portable version. Unzip it anywhere and run `PCTX.exe`; it keeps its settings in that folder.
+You need:
 
-Windows might show a SmartScreen warning the first time since the app isn't signed. Click **More info**, then **Run anyway**.
+- Windows 10 or 11 (64-bit)
+- [PCSX2](https://pcsx2.net/downloads/), already installed
+- Your own BIOS and games
 
-## First steps
+Then:
 
-The first time you open PCTX, a short setup guide finds PCSX2 and its BIOS, asks where your games are, checks your controller and offers to set every game up. You can run it again from **Help > Setup Guide**.
+1. Download PCTX from the [releases page](https://github.com/DahSidiAbdallah/PCTX/releases/latest):
+   - `PCTX-<version>-Setup.exe` installs it for your user account. No admin rights needed.
+   - `PCTX-<version>-Windows-Portable.zip` is the portable version. Unzip it anywhere and run `PCTX.exe`. It keeps its settings in that folder.
+2. If Windows shows a SmartScreen warning, click **More info**, then **Run anyway**. It appears because the app isn't signed.
+3. Follow the setup guide. You can run it again from **Help > Setup Guide**.
+4. Pick a game, open **Enhancements**, press **Use recommended** or choose what you want, and press **Apply**. Then press **Play**.
 
-To do it by hand instead:
+To update, run the new installer over the old one. Your library and settings are kept.
 
-1. Go to **File > Settings** and set the PCSX2 program and data folder. PCTX usually finds both for you.
-2. Use **File > Scan Folder** to add your games.
-3. Pick a game, open **Enhancements**, choose what you want (or press **Use recommended**) and hit **Apply**. Then press **Play**.
+**Prefer to set it up by hand?** Set the PCSX2 program and data folder in **File > Settings**, then add your games with **File > Scan Folder**.
+
+## FAQ
+
+- **What does PCTX send online?** Game titles or serials, to the sites in the [credits](#credits), so it can find things. If you add RetroAchievements, your username and key go to them. It never uploads your games, saves or textures, and it has no analytics or tracking.
+- **How often does it go online?** Mostly when it needs something new, because results are cached. It also makes a quiet weekly check for updates.
+- **Does PCTX host any of this itself?** No. It finds things on other people's sites and puts the results together for you.
+- **Does it change my disc images?** Only if you use **Shrink Disc Images**. You need `chdman` for that, which you download yourself with [MAME](https://www.mamedev.org/release.html).
+
+## Known issues
+
+- **CHD files:** PCTX can't read the CRC from a CHD, so it looks the game up in a database instead. That can miss.
+- **Some games have nothing:** PCTX only finds patches, cheats and packs that people have already made.
+- **Patches and cheats are made for one version of a disc.** What exists for the European version may not exist for the American one.
+- **Texture packs are hosted by other people,** so a link can stop working.
+
+Found a bug? Please [open an issue](https://github.com/DahSidiAbdallah/PCTX/issues/new) and say what you did, what happened, and which PCTX and PCSX2 versions you use. For questions, ideas or just to share your setup, head to [Discussions](https://github.com/DahSidiAbdallah/PCTX/discussions).
 
 ## Running from source
 
-You'll need Python 3.10 or newer.
+You need Python 3.10 or newer.
 
 ```powershell
 git clone https://github.com/DahSidiAbdallah/PCTX.git
@@ -112,13 +163,25 @@ pip install -r requirements.txt
 python main.py
 ```
 
-## Found a bug or have a question?
-
-If something doesn't work, please [open an issue](https://github.com/DahSidiAbdallah/PCTX/issues/new) and say what you did, what happened, and which PCTX and PCSX2 versions you use. For questions, ideas or just to share your setup, head to [Discussions](https://github.com/DahSidiAbdallah/PCTX/discussions).
-
 ## Contributing
 
-Bug reports and pull requests are welcome. Have a look at [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Bug reports, fixes and new texture sources are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
+## Legal
+
+This is a fan project. It is not affiliated with or endorsed by the PCSX2 team or Sony, and it contains no games, BIOS files or emulator code. PlayStation 2 is a trademark of Sony Interactive Entertainment.
+
+## Credits
+
+- [PCSX2](https://github.com/PCSX2/pcsx2) by the PCSX2 team, the emulator that runs every game here, and its game database (`GameIndex.yaml`) for compatibility and known fixes.
+- [PCSX2 patches](https://github.com/PCSX2/pcsx2_patches) and everyone who writes them.
+- [GameHacking.org](https://gamehacking.org), and the cheat collections by [xs1l3n7x](https://github.com/xs1l3n7x/pcsx2_cheats_collection) and [complicatiion](https://github.com/complicatiion/pcsx2_europe_cheats_collection).
+- The [PS2 texture pack catalog](https://ps2ktxpak.github.io/catalog/) and every creator listed in it, and the packs on PCTX's hand-checked list by [NathanHigley](https://github.com/NathanHigley/MGS2-HD-UI), [BMT619](https://github.com/BMT619/Speed-Racer-PCSX2-HD-Texture-Pack), [eternights](https://github.com/eternights/XboxTexturePack.TheWarriors) and [ASI-Factory](https://github.com/ASI-Factory/GTA-VCS-Texture-Pack-PS2).
+- [xlenore/ps2-covers](https://github.com/xlenore/ps2-covers) for the cover art.
+- [PSXDataCenter](https://psxdatacenter.com) for game titles and disc codes.
+- [RetroAchievements](https://retroachievements.org) for achievements.
+- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) by Xintao Wang and contributors, for the optional AI upscaling. The models by Kim2091, Foolhardy and Phhofm come from the [Upscayl](https://github.com/upscayl/upscayl) project's repositories, and each keeps its own license.
+- `chdman` from [MAME](https://www.mamedev.org), for shrinking disc images.
 
 ## License
 
