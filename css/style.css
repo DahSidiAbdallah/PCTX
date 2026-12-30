@@ -526,7 +526,7 @@ dialog{border-color:#7f93bb;background:var(--black)}
 .ghs,.ghd{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:0;color:#fff;text-decoration:none}
 .gh{width:24px;height:24px;flex:none;fill:currentColor}
 .cnt{display:inline-flex;align-items:center;gap:6px;visibility:hidden}
-.cnt.in{visibility:visible}
+.cnt.known{visibility:visible}
 .cnt svg{width:15px;height:15px;flex:none;fill:currentColor}
 .cnt b{font-weight:400;font-variant-numeric:tabular-nums;min-width:3.4ch}
 .ghd .cnt b{min-width:4.6ch}

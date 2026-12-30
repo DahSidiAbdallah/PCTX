@@ -64,7 +64,7 @@
   /* the two counts in the top bar and the phone menu; one that can't be read stays out */
   function short(n) { var f = function (v, u) { return (v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)) + u; }; return n < 1000 ? String(n) : n < 1e6 ? f(n / 1000, 'k') : f(n / 1e6, 'M'); }
   function badge(which, n, label) {
-    each('[data-gh="' + which + '"]', function (e) { var on = count(n) && (n > 0 || which === 'stars'); e.lastChild.textContent = on ? short(n) : ''; e.className = 'cnt' + (on ? ' in' : ''); e.parentNode.setAttribute('aria-label', on ? label : which === 'stars' ? 'PCTX on GitHub' : 'Downloads'); });
+    each('[data-gh="' + which + '"]', function (e) { var on = count(n) && (n > 0 || which === 'stars'); e.lastChild.textContent = on ? short(n) : ''; e.className = 'cnt' + (on ? ' known' : ''); e.parentNode.setAttribute('aria-label', on ? label : which === 'stars' ? 'PCTX on GitHub' : 'Downloads'); });
   }
   function draw(d) {
     var list = d.releases, top = list.filter(function (r) { return !r.pre && r.files.length; })[0] || list[0]; if (!top) return;
