@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PCTX, a companion app for PCSX2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PCTX is a free companion app for PCSX2, the PlayStation 2 emulator. It finds the patches, cheats and HD texture packs that match your exact disc, switches them on, and starts the game.">
+<link rel="canonical" href="https://dahsidiabdallah.github.io/PCTX/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dahsidiabdallah.github.io/PCTX/">
+<meta property="og:title" content="PCTX, a companion app for PCSX2">
+<meta property="og:description" content="PCTX is a free companion app for PCSX2, the PlayStation 2 emulator. It finds the patches, cheats and HD texture packs that match your exact disc, switches them on, and starts the game.">
+<meta property="og:image" content="https://dahsidiabdallah.github.io/PCTX/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A PlayStation 2 console beside the words PlayStation 2 games, better on your PC">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#050a22">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/michroma-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/gruppo-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script>/* the opening plays once per visit, never with reduced motion */
+(function(d){try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!sessionStorage.getItem('pctx-on')&&(!location.hash||location.hash==='#start')){d.classList.add('boot');setTimeout(function(){d.classList.remove('boot')},8000)}}catch(e){}})(document.documentElement)</script>
+</head>
+<body>
+<a class="skip" href="#features">Skip the animation</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="mark" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(2 2)" d="M1 10V0H7.5Q10 0 10 2.5V3Q10 5.500 7.500 5.500H1"/><path transform="translate(18 2)" d="M10 0H3Q0 0 0 3V7Q0 10 3 10H10"/><path transform="translate(2 18)" d="M0 0H10M5 0V10"/><path transform="translate(18 18)" d="M.6.6L9.400 9.400M9.400.6L.6 9.400"/></g></symbol>
+</defs></svg>
+
+<div class="space" id="space" aria-hidden="true">
+  <picture class="far" id="far"><source media="(max-width:820px)" srcset="img/space-tall.webp"><img src="img/space.webp" alt=""></picture>
+  <img class="mist" src="img/mist.webp" alt="">
+  <div class="field" id="field"></div>
+  <i class="haze"></i>
+  <canvas id="dust"></canvas>
+  <i class="tint t1"></i><i class="tint t2"></i><i class="tint t3"></i>
+</div>
+
+<div class="on1" id="boot"><i class="dark" id="bootDark"></i><i class="flash" id="bootFlash"></i><button type="button" id="bootSkip">Skip</button></div>
+
+<header class="top" id="top">
+  <a class="brand" href="#start" aria-label="PCTX, back to the start"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg><b>PCTX</b></a>
+  <nav aria-label="Main">
+    <a class="opt" href="#features">Features</a>
+    <a href="#download">Download</a>
+    <a class="opt" href="#limits">Limits</a>
+    <a class="opt" href="https://pcsx2.net/">PCSX2</a>
+    <a class="opt" href="https://github.com/DahSidiAbdallah/PCTX">GitHub</a>
+    <button type="button" id="openMenu" class="menub" aria-haspopup="dialog"><i></i>Menu</button>
+  </nav>
+</header>
+
+<main>
+<section class="stage" id="start" aria-labelledby="h1"><div class="pin" id="pin">
+  <i class="halo" id="halo" aria-hidden="true"></i>
+
+  <div class="hero" id="hero">
+    <h1 id="h1"><span class="strong">PlayStation 2 games,</span> <span class="light">better on your PC</span></h1>
+    <p>PCTX is a free companion app for <a href="https://pcsx2.net/">PCSX2</a>, the PS2 emulator. It finds patches, cheats and HD texture packs for the exact disc you have, and switches them on for you.</p>
+    <a class="btn" href="#download"><span>Download for Windows</span><em data-ver hidden></em></a>
+    <p class="since" data-has hidden><a href="#download">Released <span data-day></span>. See what changed</a></p>
+  </div>
+
+  <div class="disc" id="disc" aria-hidden="true"><img id="discTurn" src="img/disc.webp" alt="" width="784" height="784"><img id="shine" src="img/disc-shine.webp" alt="" width="1000" height="1000"></div>
+  <figure class="photo" id="photo"><div class="tilt" id="tilt">
+    <img src="img/ps2-photo-1300.webp" srcset="img/ps2-photo-760.webp 760w, img/ps2-photo-1300.webp 1300w" sizes="(max-width:820px) 70vw, 46vw" width="1300" height="1580" alt="A PlayStation 2 console standing upright, with its controller and a memory card" fetchpriority="high"><i class="sweep" id="sweep" aria-hidden="true"></i></div>
+  </figure>
+  <div class="says" id="says">
+    <div class="say" data-k="disc"><h2>Put a game in</h2><p>PCTX reads the disc image and works out which version of the game it is.</p></div>
+    <div class="say step" data-k="ws"><h2>Widescreen 16:9</h2><p>You see more on both sides, and nothing gets stretched.</p></div>
+    <div class="say step" data-k="bars"><h2>Remove Blackbars</h2><p>The bars above and below cutscenes go away.</p></div>
+    <div class="say step" data-k="fps"><h2>50/60 FPS</h2><p>Twice as many pictures every second.</p></div>
+    <div class="say step" data-k="items"><h2>Items Never Decrease</h2><p>You use one, and you still have the same number.</p></div>
+    <div class="say step" data-k="drops"><h2>Drop Quantity x10</h2><p>An enemy drops one item and you get ten.</p></div>
+    <div class="say step" data-k="exp"><h2>EXP multiplier</h2><p>Anything from 2x to 32x EXP per battle.</p></div>
+    <div class="say step" data-k="tex"><h2>HD texture pack</h2><p>This one replaces 5,086 of Rogue Galaxy’s textures with sharper ones.</p></div>
+  </div>
+
+  <figure class="pc" id="pc">
+    <div class="screen" id="screen">
+      <div class="sc" data-s="ws"><img src="img/s-wide.webp" alt="Rogue Galaxy: a village path, three characters and a shop" width="1920" height="1080"><b class="side l"></b><b class="side r"></b><i class="fr" id="wsFr"></i><span class="chip" id="wsChip">4:3</span></div>
+      <div class="sc" data-s="bars"><img src="img/s-scene.webp" alt="A cutscene in Rogue Galaxy" width="1436" height="808"><b class="side t"></b><b class="side b"></b><i class="fr" id="barFr"></i><span class="chip" id="barChip">Patch off</span></div>
+      <div class="sc" data-s="fps"><video id="run" muted loop playsinline preload="none" poster="img/run.webp" src="img/run.mp4" aria-label="Rogue Galaxy: the party runs down a dark street, shown twice side by side"></video>
+        <i class="mid"></i><span class="chip">Patch off</span><div class="cover" id="cover"></div><span class="chip on two" id="fpsOn">Patch on</span></div>
+      <div class="sc" data-s="items"><img src="img/r-items.webp" alt="The Items screen in Rogue Galaxy" width="1440" height="810">
+        <div class="calls low"><div class="call off"><b class="tag">Cheat off</b><div class="cup"><img id="cupA" src="img/r-cup.webp" alt=""><b class="n" id="itAn">99</b></div><em class="minus" id="itM">Used 1</em></div><div class="call on"><b class="tag">Cheat on</b><div class="cup"><img id="cupB" src="img/r-cup.webp" alt=""><b class="n" id="itBn">99</b></div><em class="minus" id="itM2">Used 1</em></div></div></div>
+      <div class="sc" data-s="drops"><img src="img/r-battle.webp" alt="A battle in the desert town in Rogue Galaxy" width="1600" height="900"><i class="ring"></i><div id="loot"></div>
+        <div class="calls high"><div class="call off"><b class="tag">Cheat off</b><div class="bag"><i class="orb"></i><p>Primeval Beef<br><b>2 <s>to</s> <u id="drAn">3</u></b></p></div></div><div class="call on"><b class="tag">Cheat on</b><div class="bag"><i class="orb"></i><p>Primeval Beef<br><b>2 <s>to</s> <u id="drBn">12</u></b></p></div></div></div></div>
+      <div class="sc xp1" data-s="exp"><figure class="hero1"><img src="img/r-kisala.webp" alt="Kisala's card on the Allies screen in Rogue Galaxy: level 59, 20829 EXP" width="960" height="488"></figure>
+        <div class="xrs"><div class="xr"><b>Cheat off</b><i class="xp"><u id="xpA"></u></i><em id="xpAn">22,329</em></div><div class="xr on"><b id="xpTag">Cheat on, 8x</b><i class="xp"><u id="xpB"></u></i><em id="xpBn">32,829</em></div></div>
+        <div class="mult" id="mult" role="group" aria-label="EXP multiplier"><button type="button">2x</button><button type="button">4x</button><button type="button" aria-pressed="true">8x</button><button type="button">16x</button><button type="button">32x</button></div></div>
+      <div class="sc shot" data-s="tex"><div class="zoom" id="texZoom"><img src="img/texture-packs-948.webp" alt="The Texture Packs tab in PCTX for Rogue Galaxy: texture pack installed, 5,086 textures, 2.9 GB" width="948" height="482"><i class="lit" id="texLit"></i></div></div>
+      <div class="read" id="read" aria-hidden="true"><b>Rogue Galaxy</b><span>Looking for patches, cheats and textures</span><i><u id="readB"></u></i></div>
+    </div>
+    <i class="neck"></i><i class="foot"></i>
+  </figure>
+
+  <div class="panel" id="panel" role="group" aria-label="Enhancements for Rogue Galaxy">
+    <p class="ptitle"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg>Enhancements · ROGUE GALAXY</p>
+    <p class="rec"><b>Recommended:</b> Widescreen patch</p>
+    <div class="tabs"><button type="button" data-tab="p" aria-pressed="true">Patches &amp; Fixes</button><button type="button" data-tab="c">Cheats</button><button type="button" data-tab="t">Texture Packs</button></div>
+    <div class="rows" data-pane="p">
+      <button type="button" data-k="ws"><i></i><b>Widescreen 16:9</b><span>Widescreen ★</span></button>
+      <button type="button" data-k="bars"><i></i><b>Remove Blackbars</b><span>Other</span></button>
+      <button type="button" data-k="fps"><i></i><b>50/60 FPS</b><span>Frame rate</span></button>
+    </div>
+    <div class="rows" data-pane="c">
+      <button type="button" data-k="items"><i></i><b>Items Never Decrease</b></button>
+      <button type="button" data-k="drops"><i></i><b>Drop Quantity x10</b></button>
+      <button type="button" data-k="exp"><i></i><b>EXP multiplier</b></button>
+    </div>
+    <div class="rows" data-pane="t">
+      <button type="button" data-k="tex"><i></i><b>Texture pack</b><span class="ok">Installed</span></button>
+      <p>5,086 textures · 2.9 GB</p>
+    </div>
+  </div>
+  <p class="cap" id="cap"></p>
+
+  <ol class="menu" id="menu" aria-hidden="true"><li>Start</li><li>Disc</li><li>Patches</li><li>Cheats</li><li>Textures</li></ol>
+  <a class="down" id="down" href="#start" aria-label="See a game go in"><svg viewBox="0 0 40 18" aria-hidden="true"><path d="M3 3l17 12L37 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+</div></section>
+
+<section class="big" id="big" aria-labelledby="h-big">
+  <div class="bigtext"><h2 id="h-big">Big Picture mode</h2>
+  <p>F11 switches to it. It’s the same library in fullscreen, meant for a TV, and it takes an Xbox, PlayStation or Nintendo controller as well as a keyboard or mouse.</p></div>
+  <figure class="tv" id="tv"><div class="pane" id="pane"><img src="img/big-picture-1916.webp" srcset="img/big-picture-960.webp 960w, img/big-picture-1916.webp 1916w" sizes="(max-width:820px) 94vw, 82vw" width="1916" height="1075" loading="lazy" alt="PCTX in Big Picture: a fullscreen library with real game covers"></div>
+  <figcaption>69 games, sorted by most played, in the light theme. There’s a dark one too.</figcaption></figure>
+</section>
+
+<section class="con slab" id="features" aria-labelledby="h-f"><div class="lay">
+  <header><h2 id="h-f">What PCTX does</h2><p>Some games are smooth sailing in PCSX2 and need no setup at all. Others want a specific patch or some tinkering, and adding cheats or a texture pack yourself is a lot of manual work. PCTX does that part. You don’t have to be technical to use it.</p></header>
+  <div class="browser">
+    <div class="grid" role="tablist" aria-label="Features" data-rove>
+      <button type="button" role="tab" id="t-guide" aria-controls="f-guide" aria-selected="true" tabindex="0"><i class="obj " data-o="guide" style="background-image:url(img/o/guide.webp)" aria-hidden="true"></i><span>Setup guide</span></button>
+      <button type="button" role="tab" id="t-library" aria-controls="f-library" aria-selected="false" tabindex="-1"><i class="obj " data-o="library" style="background-image:url(img/o/library.webp)" aria-hidden="true"></i><span>Library</span></button>
+      <button type="button" role="tab" id="t-switches" aria-controls="f-switches" aria-selected="false" tabindex="-1"><i class="obj " data-o="switches" style="background-image:url(img/o/switches.webp)" aria-hidden="true"></i><span>Enhancements</span></button>
+      <button type="button" role="tab" id="t-match" aria-controls="f-match" aria-selected="false" tabindex="-1"><i class="obj " data-o="match" style="background-image:url(img/o/match.webp)" aria-hidden="true"></i><span>Disc match</span></button>
+      <button type="button" role="tab" id="t-textures" aria-controls="f-textures" aria-selected="false" tabindex="-1"><i class="obj " data-o="textures" style="background-image:url(img/o/textures.webp)" aria-hidden="true"></i><span>Texture packs</span></button>
+      <button type="button" role="tab" id="t-settings" aria-controls="f-settings" aria-selected="false" tabindex="-1"><i class="obj " data-o="settings" style="background-image:url(img/o/settings.webp)" aria-hidden="true"></i><span>Game Settings</span></button>
+      <button type="button" role="tab" id="t-all" aria-controls="f-all" aria-selected="false" tabindex="-1"><i class="obj " data-o="all" style="background-image:url(img/o/all.webp)" aria-hidden="true"></i><span>Set up all games</span></button>
+      <button type="button" role="tab" id="t-saves" aria-controls="f-saves" aria-selected="false" tabindex="-1"><i class="obj " data-o="saves" style="background-image:url(img/o/saves.webp)" aria-hidden="true"></i><span>Save backups</span></button>
+      <button type="button" role="tab" id="t-rescue" aria-controls="f-rescue" aria-selected="false" tabindex="-1"><i class="obj " data-o="rescue" style="background-image:url(img/o/rescue.webp)" aria-hidden="true"></i><span>Crash help</span></button>
+      <button type="button" role="tab" id="t-shrink" aria-controls="f-shrink" aria-selected="false" tabindex="-1"><i class="obj " data-o="shrink" style="background-image:url(img/o/shrink.webp)" aria-hidden="true"></i><span>Shrink discs</span></button>
+      <button type="button" role="tab" id="t-trophy" aria-controls="f-trophy" aria-selected="false" tabindex="-1"><i class="obj " data-o="trophy" style="background-image:url(img/o/trophy.webp)" aria-hidden="true"></i><span>Achievements</span></button>
+      <button type="button" role="tab" id="t-upscale" aria-controls="f-upscale" aria-selected="false" tabindex="-1"><i class="obj " data-o="upscale" style="background-image:url(img/o/upscale.webp)" aria-hidden="true"></i><span>AI upscaling</span></button>
+    </div>
+    <div class="panes">
+      <div role="tabpanel" id="f-guide" aria-labelledby="t-guide" class="pane1 on plain"><div class="tx"><h3>Setup guide</h3><p>Runs the first time you open PCTX. It looks for PCSX2 and your BIOS, asks where your games are, checks your controller, and can set every game up right after. It’s also under Help if you want to run it again.</p></div><i class="obj big1" data-o="guide" style="background-image:url(img/o/guide.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-library" aria-labelledby="t-library" class="pane1 shot1"><div class="tx"><h3>Library</h3><p>Point PCTX at the folder with your disc images. Every game gets its cover, your play time and the last time you played it. You can mark favorites and make collections. Play starts the game in PCSX2.</p></div><figure><img src="img/library-800.webp" width="800" height="392" loading="lazy" alt="PCTX’s library with real game covers"><figcaption>A small C or T on a cover means cheats or a texture pack are installed.</figcaption></figure></div>
+      <div role="tabpanel" id="f-switches" aria-labelledby="t-switches" class="pane1 plain"><div class="tx"><h3>Enhancements</h3><p>Patches, bug fixes, cheats and texture packs for one game, in one window.</p><p>If you don’t want to go through the list, press <b>Use recommended</b>. It picks the safe improvements for your disc, like widescreen, no-interlacing and bug fixes. It never picks cheats or AI upscaling.</p></div><i class="obj big1" data-o="switches" style="background-image:url(img/o/switches.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-match" aria-labelledby="t-match" class="pane1 plain"><div class="tx"><h3>Disc match</h3><p>A patch for the European disc won’t work on the American one. So PCTX reads the CRC, a code worked out from the disc image itself, and only offers what fits.</p><p>It can do that with ISO, BIN and CSO files. <a href="#limits">CHD is less certain</a>.</p></div><i class="obj big1" data-o="match" style="background-image:url(img/o/match.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-textures" aria-labelledby="t-textures" class="pane1 shot1"><div class="tx"><h3>Texture packs</h3><p>PCTX searches a community catalog of over a thousand packs. Anything on GitHub, the Internet Archive, Google Drive, MEGA or Pixeldrain downloads and installs by itself. MediaFire and forum links open in a small PCTX window where you press the site’s own download button. For paid packs you get a link to the person who made them, nothing else.</p><p>Most packs in the catalog are AI upscales. <a href="#f-upscale">More on that</a>.</p></div><figure><img src="img/texture-packs-640.webp" width="640" height="325" loading="lazy" alt="The Texture Packs tab in PCTX"><figcaption>Rogue Galaxy’s pack after installing it.</figcaption></figure></div>
+      <div role="tabpanel" id="f-settings" aria-labelledby="t-settings" class="pane1 shot1"><div class="tx"><h3>Game Settings</h3><p>Pick Best quality, Balanced or Runs smoothly and PCTX fills in the rest, going by your graphics card and what PCSX2’s database says about the game. Every setting can still be changed by hand. It can make a standard gamepad profile too.</p></div><figure><img src="img/game-settings-560.webp" width="560" height="652" loading="lazy" alt="Game Settings in PCTX"><figcaption>Balanced, on a laptop with an RTX 3050.</figcaption></figure></div>
+      <div role="tabpanel" id="f-all" aria-labelledby="t-all" class="pane1 plain"><div class="tx"><h3>Set up all games</h3><p>Goes through the whole library and shows you the list before anything is installed. What’s already on stays on, and packs you have are kept.</p><p>After that it offers to set up new games when you add them, and looks for updates once a week.</p></div><i class="obj big1" data-o="all" style="background-image:url(img/o/all.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-saves" aria-labelledby="t-saves" class="pane1 plain"><div class="tx"><h3>Save backups</h3><p>Before each game starts, PCTX copies your memory cards and that game’s save states. It keeps the last five.</p><p>Nothing is put back unless you ask. If you do restore one, PCTX saves what’s there first, so that can be undone as well.</p></div><i class="obj big1" data-o="saves" style="background-image:url(img/o/saves.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-rescue" aria-labelledby="t-rescue" class="pane1 plain"><div class="tx"><h3>Crash help</h3><p>When PCSX2 crashes, PCTX reads its crash report and tells you the likely cause: ReShade, an overlay, the graphics driver, or PCSX2 itself. Then it offers something to try, like starting that one game without ReShade or using another renderer.</p></div><i class="obj big1" data-o="rescue" style="background-image:url(img/o/rescue.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-shrink" aria-labelledby="t-shrink" class="pane1 plain"><div class="tx"><h3>Shrink discs</h3><p>Turns ISO and BIN files into CHD, which takes less space. You need MAME’s chdman for it and have to download that yourself. Each new file is checked before the old one goes to the Recycle Bin.</p></div><i class="obj big1" data-o="shrink" style="background-image:url(img/o/shrink.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-trophy" aria-labelledby="t-trophy" class="pane1 plain"><div class="tx"><h3>RetroAchievements</h3><p>Add your username and web API key and each game’s page shows its achievements and your progress.</p></div><i class="obj big1" data-o="trophy" style="background-image:url(img/o/trophy.webp)" aria-hidden="true"></i></div>
+      <div role="tabpanel" id="f-upscale" aria-labelledby="t-upscale" class="pane1 text"><div class="tx"><h3>AI upscaling</h3><p>For games nobody has made a texture pack for. PCTX can make one from the game’s own textures with Real-ESRGAN, on your graphics card. It gets text, faces and fine patterns wrong sometimes, so a pack made by hand usually looks better.</p><p><b>If you want it:</b> turn on Dump textures while playing, play for a while, then choose AI upscale in the Texture Packs tab.</p><p><b>If you don’t:</b> do nothing. It’s off by default and Use recommended never picks it. If you tried it, choose Remove it in the same tab.</p><p>Ready-made packs are a separate thing. The catalog marks 860 of its 1,037 packs as AI upscales and 32 as made by hand, and the Rogue Galaxy one on this page is an AI upscale. Use recommended <em>can</em> pick one of those, so look at which pack is chosen before you press Apply, or choose Leave it as it is.</p></div></div>
+    </div>
+  </div>
+</div></section>
+<section class="con" id="download" aria-labelledby="h-d"><div class="lay">
+  <header><h2 id="h-d">Download</h2><p class="from" id="from" role="status"></p></header>
+  <div class="rel">
+    <div class="latest" id="latest"><p>The list of versions is read from GitHub each time you open this page. You can also get PCTX there directly.</p><p class="direct"><a class="btn" href="https://github.com/DahSidiAbdallah/PCTX/releases/latest"><span>Latest release on GitHub</span></a><a class="btn quiet" href="https://github.com/DahSidiAbdallah/PCTX/releases"><span>All releases</span></a></p></div>
+    <aside class="which"><h3>Which file do I need?</h3>
+      <p><b>The installer</b>, normally. It installs for your Windows account, so no admin rights. Updating is the same file run over the old version.</p>
+      <p><b>The portable zip</b> runs from any folder and keeps its settings next to the exe.</p>
+      <p>Both need <a href="https://pcsx2.net/downloads/">PCSX2</a> installed already.</p>
+      <h3>Windows says it’s unknown</h3>
+      <p>That’s SmartScreen, because the app isn’t signed with a paid certificate. If you got it from GitHub and want to go on, choose More info, then Run anyway.</p>
+      <h3>First game</h3>
+      <p>Follow the setup guide, pick a game, open Enhancements, press Use recommended, then Apply. Then Play.</p>
+      <details class="chk"><summary>Checking the SHA-256</summary><p>In PowerShell, in your Downloads folder:</p><pre><code>Get-FileHash .\<span data-setup>name-of-the-file.exe</span></code></pre><p>The code it prints should match the one under the button.</p></details></aside>
+  </div>
+  <p class="nums" id="nums" hidden></p>
+  <div class="hist" data-has hidden><h3 id="h-hi">Every version</h3><div id="hist" aria-labelledby="h-hi"></div></div>
+</div></section>
+<section class="con why" id="why" aria-labelledby="h-w"><div class="lay">
+  <i class="obj head" data-o="why" style="background-image:url(img/o/why.webp)" aria-hidden="true"></i>
+  <div class="letter"><h2 id="h-w">Emulators are still really important</h2>
+    <p>There’s been an influx of recompilations and decompilations, and I get why people like them. They can make fundamental changes to a game that emulation can’t. The game’s own code runs natively on your PC, so you can really change it and add quality of life features. In an emulator, a patch can widen the picture or unlock the frame rate, but the game still thinks it’s on a PS2.</p>
+    <p>But a recomp takes a lot of bug testing, and early on it has a lot of bugs and a lot of issues. You don’t just dump your game either. You usually have to build it and set it up yourself, and it can end up bigger than the original.</p>
+    <p>And that’s for one game. If you want a huge catalog across several consoles, you’re not going to do that for every one of them.</p>
+    <p>With an emulator you dump your games and play them. That’s why I think emulators are really important.</p>
+    <h3>The annoying parts</h3>
+    <p>Emulation still has them. One game has its own bug that needs its own fix. A patch turns out to be for the European disc when yours is American. Cheats and texture packs only load from the right folder, under the right name. PCTX is there to take care of that, and to get each game as good as it can be.</p></div>
+</div></section>
+<section class="con paper" id="limits" aria-labelledby="h-l"><div class="lay">
+  <header><h2 id="h-l">What it can’t do</h2></header>
+  <dl class="info"><div class="wide"><dt>What you need first</dt><dd>PCSX2, its BIOS file and your own games, on 64-bit Windows 10 or 11. PCTX doesn’t come with any of them.</dd></div>
+  <div><dt>Some games have nothing</dt><dd>No patches, no cheats, no packs. PCTX only finds what people have already made. The library, settings and save backups still work for those games, and you can paste in cheat codes you find yourself.</dd></div>
+  <div><dt>Everything is for one disc version</dt><dd>The 50/60 FPS patch on this page is for the European disc, for example, and the American one doesn’t have it.</dd></div>
+  <div><dt>CHD files</dt><dd>PCTX can’t read the exact version from a CHD. It looks the game up in a database instead, and that can miss.</dd></div>
+  <div><dt>Frame rate patches</dt><dd>They ask more of your PC. The notes for the Rogue Galaxy one say it might also need PCSX2’s EE overclock setting.</dd></div>
+  <div class="wide"><dt>Texture packs</dt><dd>They’re made and hosted by other people. They can be big (2.9 GB for Rogue Galaxy) and links die. Not all of them are one click: when version 1.1.4 came out, 170 packs in the catalog downloaded directly and 598 needed a click in PCTX’s download window. If PCTX finds a pack by searching the web, it’s a best guess, and it shows how likely the match is. Many are made with AI, which is covered under <a href="#f-upscale">AI upscaling</a>.</dd></div>
+  <div><dt>Problems in PCSX2 itself</dt><dd>PCTX can’t fix those. It can only show how well PCSX2 says the game runs.</dd></div>
+  <div><dt>The cheats on this page</dt><dd>You paste those three in yourself. They aren’t in PCTX’s built-in list, and they were tested on the European disc.</dd></div>
+  <div><dt>Windows warning</dt><dd>PCTX isn’t signed, so you may see SmartScreen the first time. <a href="#download">What to do about it</a>.</dd></div></dl>
+</div></section>
+<section class="con paper" id="questions" aria-labelledby="h-q"><div class="lay">
+  <header><h2 id="h-q">Questions</h2></header>
+  <div class="faq"><div><h3>Is it free?</h3><p>Yes, and open source under the <a href="https://github.com/DahSidiAbdallah/PCTX/blob/main/LICENSE">MIT license</a>. No ads, no paid version.</p></div><div><h3>Is it safe to download?</h3><p>The <a href="https://github.com/DahSidiAbdallah/PCTX">source code</a> is public, the installer doesn’t need admin rights, and there’s no tracking in it. Every file in the <a href="#download">release list</a> has its SHA-256 code next to it, so you can check that yours is the real one.</p><p>The patches, cheats and packs it finds come from other people’s sites. PCTX tells you which site, but I can’t vouch for every file out there.</p></div><div><h3>What does it change on my PC?</h3><p>It puts patches, cheats, texture packs and settings into PCSX2’s own folders and switches on the PCSX2 options they need. If there’s already a cheat file that PCTX didn’t make, it’s kept unless you tick a box to replace it.</p><p>Disc images are left alone unless you choose to shrink them. For your saves, see <a href="#f-saves">Save backups</a>.</p></div><div><h3>What does it send online?</h3><p>Game titles or serial numbers, to the sites it searches. If you use RetroAchievements, your name and key go to them.</p><p>Your games, saves and textures are never uploaded.</p></div><div><h3>I have an older version. Do I start over?</h3><p>No. Run the new installer over the old one and your library and settings stay.</p></div><div><h3>Is it part of PCSX2?</h3><p>No. It’s a separate project, and the PCSX2 team didn’t make or endorse it. <a href="#credits">They’re first in the credits</a>.</p></div></div>
+</div></section>
+<section class="con flat" id="help" aria-labelledby="h-h"><div class="lay">
+  <header><h2 id="h-h">Help out</h2></header>
+  <ul class="ways">
+    <li><a href="https://github.com/DahSidiAbdallah/PCTX/issues/new">Report a bug</a><span>Say what you did, what happened, and which versions of PCTX and PCSX2 you have. <a class="in" href="https://github.com/DahSidiAbdallah/PCTX/issues">See what’s already open</a>.</span></li>
+    <li><a href="https://github.com/DahSidiAbdallah/PCTX/discussions">Ask or suggest something</a><span>In Discussions. You can also just show your setup.</span></li>
+    <li><a href="https://github.com/DahSidiAbdallah/PCTX/blob/main/CONTRIBUTING.md">Send a fix or a texture source</a><span>The contributing guide says how. Small changes are the easiest to review.</span></li>
+  </ul>
+</div></section>
+<section class="con flat" id="credits" aria-labelledby="h-cr"><div class="lay">
+  <header><h2 id="h-cr">Credits</h2><p>PCSX2 is what actually runs your games, and PCTX is no use without it. All the credit for that goes to the PCSX2 team. PCTX is a separate project by <a href="https://github.com/DahSidiAbdallah">DahSidiAbdallah</a> and doesn’t host any of what it finds.</p></header>
+  <div class="roll"><section><h3>The emulator</h3><dl><div><dt>PCSX2</dt><dd><b><a href="https://pcsx2.net/">The PCSX2 team</a></b><span>the emulator that runs every game here</span></dd></div></dl></section><section><h3>Patches and game data</h3><dl><div><dt>Patch collection</dt><dd><b><a href="https://github.com/PCSX2/pcsx2_patches">PCSX2 patches</a></b><span>and everyone who writes them</span></dd></div><div><dt>Rogue Galaxy patches</dt><dd><b>El_Patas and Red-tv</b><span>as named in the patch file</span></dd></div><div><dt>Compatibility notes</dt><dd><b>PCSX2’s game database</b></dd></div><div><dt>Titles and disc codes</dt><dd><b><a href="https://psxdatacenter.com/">PSXDataCenter</a></b></dd></div></dl></section><section><h3>Cheats</h3><dl><div><dt>Code database</dt><dd><b><a href="https://gamehacking.org">GameHacking.org</a></b></dd></div><div><dt>Collections</dt><dd><b><a href="https://github.com/xs1l3n7x/pcsx2_cheats_collection">xs1l3n7x</a> and <a href="https://github.com/complicatiion/pcsx2_europe_cheats_collection">complicatiion</a></b></dd></div></dl></section><section><h3>Texture packs</h3><dl><div><dt>Catalog</dt><dd><b><a href="https://ps2ktxpak.github.io/catalog/">PS2 texture pack catalog</a></b><span>MIT license, and every creator listed in it</span></dd></div><div><dt>The Rogue Galaxy pack</dt><dd><b>curse-arms</b><span>as listed in the catalog, an AI upscale</span></dd></div><div><dt>Packs checked by hand</dt><dd><b>NathanHigley, BMT619, eternights and ASI-Factory</b></dd></div></dl></section><section><h3>Covers and achievements</h3><dl><div><dt>Covers</dt><dd><b><a href="https://github.com/xlenore/ps2-covers">xlenore/ps2-covers</a></b></dd></div><div><dt>Achievements</dt><dd><b><a href="https://retroachievements.org">RetroAchievements</a></b></dd></div></dl></section><section><h3>AI upscaling</h3><dl><div><dt>Program</dt><dd><b><a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a></b><span>by Xintao Wang and contributors</span></dd></div><div><dt>Models</dt><dd><b>4x-UltraSharp by Kim2091, Remacri by Foolhardy, 4xLSDIRCompactC3 by Phhofm</b><span>each under its own license</span></dd></div><div><dt>Model files</dt><dd><b><a href="https://github.com/upscayl/upscayl">Upscayl</a></b></dd></div></dl></section><section><h3>Tools inside PCTX</h3><dl><div><dt>Windows and screens</dt><dd><b>Qt for Python (PySide6), QtAwesome</b></dd></div><div><dt>Files and web</dt><dd><b>Requests, Beautiful Soup, PyYAML, py7zr</b></dd></div><div><dt>Disc shrinking</dt><dd><b><a href="https://www.mamedev.org/release.html">chdman, from MAME</a></b><span>you download it yourself</span></dd></div><div><dt>Packaging</dt><dd><b>PyInstaller and Inno Setup</b></dd></div></dl></section><section><h3>This page</h3><dl><div><dt>Console photo</dt><dd><b><a href="https://commons.wikimedia.org/wiki/File:PS2-Fat-Console-Set.png">Evan-Amos</a></b><span>public domain</span></dd></div><div><dt>Rogue Galaxy</dt><dd><b>Sony and Level-5</b><span>the game, its disc art and its characters</span></dd></div><div><dt>Game pictures</dt><dd><b>Recorded in <a href="https://github.com/DahSidiAbdallah/dorgenark">Dorgenark</a></b><span>based on <a href="https://github.com/victor-takai/rogue-galaxy-recomp">Rogue Galaxy Recompiled</a> by victor-takai</span></dd></div><div><dt>Lettering</dt><dd><b>Michroma, Gruppo and Barlow</b><span>SIL Open Font License</span></dd></div></dl></section></div>
+</div></section>
+</main>
+<div class="hud" id="hud" aria-hidden="true"><span><b id="hudN">01</b><em id="hudT">Features</em></span><span class="k"><b>Arrows</b>Choose</span><span class="e"><b>Esc</b>Menu</span></div>
+
+
+<footer>
+  <div class="slots" role="group" aria-label="Save slots"><a href="#start"><b>Slot 1</b><span>PCTX</span></a><button type="button" id="slot2"><b>Slot 2</b><span>???</span></button></div>
+  <div class="fine"><p>PCTX is not made by, affiliated with or endorsed by the PCSX2 team or Sony. PlayStation and PS2 are trademarks of Sony Interactive Entertainment. Game titles, covers and artwork belong to their owners.</p>
+    <p><a href="#credits">Full credits</a> · <a href="https://github.com/DahSidiAbdallah/PCTX">Source code</a> · <a href="https://github.com/DahSidiAbdallah/PCTX/blob/main/LICENSE">MIT license</a> · This page has no trackers. It does ask GitHub for the release list, so GitHub sees that request.</p></div>
+</footer>
+
+<dialog id="mainmenu" aria-label="Main menu">
+  <div class="mm"><ul data-rove><li><a href="#start" data-o="match" data-d="Rogue Galaxy, with and without">Start</a></li><li><a href="#big" data-o="library" data-d="The fullscreen library">Big Picture</a></li><li><a href="#features" data-o="switches" data-d="What it does for each game">Features</a></li><li><a href="#download" data-o="download" data-d="The current version and all the older ones" id="mmDl">Download</a></li><li><a href="#why" data-o="why" data-d="And what recomps do better">Why emulation</a></li><li><a href="#limits" data-o="limits" data-d="Worth knowing first">Limits</a></li><li><a href="#questions" data-o="questions" data-d="Safety, saves, updating">Questions</a></li><li><a href="#help" data-o="help" data-d="Bugs, ideas, code">Help out</a></li><li><a href="#credits" data-o="credits" data-d="PCSX2 first">Credits</a></li></ul>
+  <div class="show1" aria-hidden="true"><i class="obj" id="mmObj" data-o="match" style="background-image:url(img/o/match.webp)"></i><p id="mmText">Rogue Galaxy, with and without</p></div></div>
+  <p class="keys" aria-hidden="true"><b>Arrows</b> Choose <b>Enter</b> Go <b>Esc</b> Back</p>
+  <button type="button" class="x" id="menuX">Back</button>
+  <button type="button" class="snd" id="snd" aria-pressed="false">Sound: off</button>
+</dialog>
+<i class="dip" id="dip" aria-hidden="true"></i>
+<dialog id="secret" aria-labelledby="h-sec">
+  <button type="button" class="x" id="secretX" aria-label="Close">Close</button>
+  <video id="clip" muted loop playsinline preload="none" src="img/teaser.mp4"></video>
+  <div class="in"><img src="img/dorgenark.webp" alt="Dorgenark" width="1224" height="727">
+  <h2 id="h-sec">You found the other save</h2>
+  <p>Dorgenark runs Rogue Galaxy natively on Windows, built from your own copy of the USA version. No emulator.</p>
+  <div class="pair" id="pair"><img src="img/d-off.webp" alt="Dorgenark with its extra graphics off" width="1200" height="675" loading="lazy"><img class="top2" id="pairOn" src="img/d-on.webp" alt="The same spot with them on: more plants and shadows" width="1200" height="675" loading="lazy"><i id="pairLine"></i></div>
+  <label class="slide"><span>Dorgenark's own graphics settings, off and on</span><input type="range" id="pairR" min="0" max="100" value="50"></label>
+  <a class="btn" href="https://github.com/DahSidiAbdallah/dorgenark"><span>See Dorgenark</span></a>
+  <p class="cap">Based on <a href="https://github.com/victor-takai/rogue-galaxy-recomp">Rogue Galaxy Recompiled</a> by victor-takai.</p></div>
+</dialog>
+<script src="js/pictures.js"></script>
+<script src="js/main.js"></script>
+<script src="js/releases.js"></script>
+</body>
+</html>
