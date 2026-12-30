@@ -64,6 +64,21 @@ def load_text(text: str) -> None:
     _build(text)
 
 
+def name(serial: str) -> str:
+    """The game's name in PCSX2's database ('' if unknown)."""
+    with _lock:
+        start = _index.get((serial or "").upper())
+        lines = _lines
+    if start is None:
+        return ""
+    for line in lines[start + 1:start + 6]:
+        body, _why = _split_comment(line)
+        m = re.match(r'^name:\s*"?(.*?)"?\s*$', body) if line.startswith('  ') and not line.startswith('   ') else None
+        if m:
+            return m.group(1)
+    return ""
+
+
 def info(serial: str) -> Optional[dict]:
     """{'compat': int, 'compatLabel': str, 'fixes': [{'kind','what','why'}]}
     for `serial`, or None when the database isn't loaded or lacks the game."""

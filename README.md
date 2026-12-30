@@ -68,6 +68,13 @@ PCSX2 is what runs your games, and all credit for the emulator goes to the PCSX2
 - Memory cards and that game's save states are backed up each time you start a game. The newest five are kept, and restoring one can be undone. You can turn this off in Settings
 - Texture packs, cheats, patches and settings you already have in PCSX2 are found and kept, unless you choose to replace them
 - **Shrink Disc Images** turns `.iso` and `.bin` files into CHD with MAME's `chdman`, and checks each one before the original goes to the Recycle Bin
+- **Storage** shows how much space each game's texture packs, texture dumps, save states and backups take. Dumps you've already upscaled can go to the Recycle Bin in one click
+
+**Saves**
+- **Save Manager** lists the saves on each memory card by game
+- Export saves as `.psu` files, or import `.psu` saves you downloaded
+- Copy saves from one card to another, delete them, or bring back a single save from a backup without touching the rest of the card
+- PCTX keeps a copy of a card before it changes anything on it
 
 **When PCSX2 crashes**
 - PCTX reads the crash report and tells you the likely cause: ReShade or one of its add-ons, an overlay (Steam, NVIDIA, RivaTuner, Discord, OBS), the graphics driver or PCSX2 itself
@@ -76,6 +83,8 @@ PCSX2 is what runs your games, and all credit for the emulator goes to the PCSX2
 
 **Playing and browsing**
 - **Play** starts a game in PCSX2 from PCTX, in a window or fullscreen
+- Games on more than one disc show up once. Press Play and pick the disc. If the game asks for the next disc while you play, PCTX copies its path and shows you where to load it in PCSX2
+- **Add Games to Steam** puts your games in Steam as non-Steam games with their covers, each one starting PCSX2 straight into the game. Handy with Steam Big Picture and a controller
 - Favorites, your own collections, search and sorting
 
 ### Classic or Big Picture
@@ -139,7 +148,7 @@ To update, run the new installer over the old one. Your library and settings are
 ## FAQ
 
 - **What does PCTX send online?** Game titles or serials, to the sites in the [credits](#credits), so it can find things. If you add RetroAchievements, your username and key go to them. It never uploads your games, saves or textures, and it has no analytics or tracking.
-- **How often does it go online?** Mostly when it needs something new, because results are cached. It also makes a quiet weekly check for updates.
+- **How often does it go online?** Mostly when it needs something new, because results are cached. It also makes a quiet weekly check for patch and texture updates, and a daily check on GitHub for a newer version of PCTX. PCTX tells you about a new version but never downloads it by itself, and you can turn that check off in Settings.
 - **Does PCTX host any of this itself?** No. It finds things on other people's sites and puts the results together for you.
 - **Does it change my disc images?** Only if you use **Shrink Disc Images**. You need `chdman` for that, which you download yourself with [MAME](https://www.mamedev.org/release.html).
 
@@ -150,7 +159,7 @@ To update, run the new installer over the old one. Your library and settings are
 - **Patches and cheats are made for one version of a disc.** What exists for the European version may not exist for the American one.
 - **Texture packs are hosted by other people,** so a link can stop working.
 
-Found a bug? Please [open an issue](https://github.com/DahSidiAbdallah/PCTX/issues/new) and say what you did, what happened, and which PCTX and PCSX2 versions you use. For questions, ideas or just to share your setup, head to [Discussions](https://github.com/DahSidiAbdallah/PCTX/discussions).
+Found a bug? The easiest way to report it is **Help > Report a Problem** in PCTX. It puts together the details that help find the cause (versions, how PCTX last started PCSX2, how PCSX2 closed, the end of its log) with your name and user folder left out, and opens a GitHub issue with it filled in. You can also [open an issue](https://github.com/DahSidiAbdallah/PCTX/issues/new) yourself and say what you did, what happened, and which PCTX and PCSX2 versions you use. For questions, ideas or just to share your setup, head to [Discussions](https://github.com/DahSidiAbdallah/PCTX/discussions).
 
 ## Running from source
 

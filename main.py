@@ -29,12 +29,16 @@ import logging
 from PySide6.QtCore import (Qt, QThread, Signal, QSize, QSettings, QTimer, QCoreApplication, QPoint, QPointF, QRectF,
                             QEventLoop, QUrl, QEvent, QPropertyAnimation, QEasingCurve, QObject)
 import sys
-from PySide6.QtGui import (QIcon, QPixmap, QDragEnterEvent, QDropEvent, QAction, QActionGroup, QPainter,
+from PySide6.QtGui import (QCursor, QIcon, QPixmap, QDragEnterEvent, QDropEvent, QAction, QActionGroup, QPainter,
                            QColor, QPen, QDesktopServices, QKeySequence, QShortcut, QPainterPath, QFont,
                            QFontMetrics, QPalette)
 import concurrent.futures
+import app_update
+import diagnostics
+import discs
 import flags
 import net
+import tools_dialogs
 
 # Application icon: multi-resolution .ico with hand-tuned small sizes (see
 # tools/build_icons.py), used for the window, taskbar and title bar.
@@ -226,7 +230,7 @@ if not logger.handlers:
 
 # ---------------------------- App identity / settings ----------------------------
 APP_NAME = "PCTX"
-APP_VERSION = "1.2.5"
+APP_VERSION = "1.3.0"
 USER_AGENT = "PCTX/1.2"
 # The app was called "PCSX2 Manager" before the PCTX rename, and its settings
 # (PCSX2 paths, profiles, welcome flag, ...) lived under that name. Those are
@@ -5850,8 +5854,11 @@ class SettingsTab(QWidget):
         self.opt_minimize = QCheckBox("Minimize PCTX while a game is running")
         self.opt_minimize.setToolTip("PCTX steps out of the way so it uses nothing while you play, and comes back "
                                      "when you close the game.")
+        self.opt_app_updates = QCheckBox("Tell me when a new version of PCTX is out")
+        self.opt_app_updates.setToolTip("Checks GitHub once a day. Nothing is downloaded unless you choose to.")
         for cb, key, default in ((self.opt_fullscreen, "play/fullscreen", False), (self.opt_batch, "play/batch", True),
-                                 (self.opt_minimize, "play/minimize", True), (self.opt_backup, "play/backup_saves", True)):
+                                 (self.opt_minimize, "play/minimize", True), (self.opt_backup, "play/backup_saves", True),
+                                 (self.opt_app_updates, "app/update_notice", True)):
             cb.setChecked(flag(key, default))
             cb.toggled.connect(lambda on, k=key: app_settings().setValue(k, on))
             pf.addWidget(cb)
@@ -7458,7 +7465,7 @@ class GameDetailsPanel(QFrame):
         self.btn_play = QPushButton("Play")
         set_icon(self.btn_play, "launch")
         self.btn_play.setObjectName(theme.OBJ_SUCCESS_BUTTON)
-        self.btn_play.clicked.connect(self.lib._launch_in_pcsx2)
+        self.btn_play.clicked.connect(self.lib._play_selected)
         self.btn_enh = QPushButton("Enhancements")
         set_icon(self.btn_enh, "enhance")
         self.btn_enh.clicked.connect(self.lib._sync_selected)
@@ -7627,6 +7634,8 @@ class GameDetailsPanel(QFrame):
             fav, tag = theme.CLASSIC["fav"], theme.CLASSIC["tag"]
             chips.append(f'<span style="color:{fav}">★ Favorite</span>')
         tag = theme.CLASSIC["tag"]
+        if d["discs"]:
+            chips.append(f'<span style="color:{tag}">◉ {len(d["discs"])} discs</span>')
         chips += [f'<span style="color:{tag}">● {html.escape(c)}</span>' for c in d["collections"]]
         self.tags.setText("&nbsp;&nbsp;".join(chips))
         self.tags.setVisible(bool(chips))
@@ -7636,6 +7645,7 @@ class GameDetailsPanel(QFrame):
         self.stat_play.setText(f'<span style="color:{muted}">PLAY TIME</span><br><b style="font-size:13pt">{html.escape(play)}</b>')
         self.stat_last.setText(f'<span style="color:{muted}">LAST PLAYED</span><br><b style="font-size:13pt">{html.escape(last)}</b>')
         self.btn_play.setEnabled(d["launchable"])
+        self.btn_play.setText("Play…" if d["discs"] else "Play")
         self.btn_play.setToolTip("Start this game in PCSX2" if d["launchable"] else
                                  "This game was added by its serial number. Scan the folder its disc image is in to play it from here.")
         self.btn_fav.setText("Unfavorite" if d["favorite"] else "Favorite")
@@ -7882,13 +7892,19 @@ class LibraryView(QWidget):
                                      "Back up or restore the selected game's saves")
         self.act_doctor = self._act("Troubleshoot PCSX2…", "settings", lambda: self.open_doctor(), None,
                                     "Why PCSX2 crashed, and what's hooked into it (ReShade, overlays)")
+        self.act_saves = self._act("Save Manager…", "folder", self.open_save_manager, None,
+                                   "See, export, import and copy the saves on your memory cards")
+        self.act_steam = self._act("Add Games to Steam…", "launch", self.open_steam, None,
+                                   "Add your games to Steam, with covers, to play them from Steam Big Picture")
+        self.act_storage = self._act("Storage…", "folder", self.open_storage, None,
+                                     "How much space each game's texture packs, dumps and saves take")
         self.act_chd = self._act("Shrink Disc Images (CHD)…", "folder", self.open_chd, None,
                                  "Convert disc images to CHD, which PCSX2 plays directly and takes less space")
         self.act_cheats = self._act("Cheat Editor", "cheats", self._open_in_cheats, None,
                                     "Open the selected game in the cheat editor")
         self.act_textures = self._act("Texture Manager", "textures", self._open_in_textures, None,
                                       "Open the texture pack manager")
-        self.act_launch = self._act("Play", "launch", self._launch_in_pcsx2, "Ctrl+L",
+        self.act_launch = self._act("Play", "launch", self._play_selected, "Ctrl+L",
                                     "Start the selected game in PCSX2")
         self.act_folder = self._act("Open Disc Folder", "folder", self._open_game_folder, None,
                                     "Show the disc image in Explorer")
@@ -8289,14 +8305,29 @@ class LibraryView(QWidget):
         self._grid_icons[g.serial] = ((), icon)
         return icon
 
+    def _compute_disc_sets(self):
+        """Group the discs of games that come on several (see discs.py)."""
+        self.disc_sets = discs.group(
+            (g.serial, region_for_serial(g.serial) or g.serial[:4],
+             discs.name_for(pcsx2_gameindex.name(g.serial), g.title, g.source_path)) for g in self.games.values())
+        self._disc_group = {s: first for first, ss in self.disc_sets.items() for s in ss}
+
+    def discs_of(self, serial: str) -> List[str]:
+        """All discs of the game `serial` belongs to ([serial] for single-disc games)."""
+        first = getattr(self, "_disc_group", {}).get(serial)
+        return list(self.disc_sets[first]) if first else [serial]
+
     def _refresh_library(self, bp: bool = True, clear_status: bool = False):
         """Rebuild the views. `clear_status` re-reads what's installed from disk
         (after installs / path changes); `bp=False` skips the Big Picture push
         (it ignores the search filter, so typing needn't touch it)."""
         if clear_status:
             self._status_cache.clear()
+        self._compute_disc_sets()
+        later_discs = {s for ss in self.disc_sets.values() for s in ss[1:]}
         needle = (self.search_box.text() or "").strip().upper() if hasattr(self, 'search_box') else ""
-        ordered = sorted(self.games.values(), key=lambda g: (g.title or g.serial).upper())
+        ordered = sorted((g for g in self.games.values() if g.serial not in later_discs),
+                         key=lambda g: (g.title or g.serial).upper())
         play = self._play_index()
         stats = {g.serial: self.meta.play_stats(g.serial, play) for g in ordered}
         patched = self._patches_installed_index()
@@ -8360,7 +8391,7 @@ class LibraryView(QWidget):
 
         self._show_list_page()
         self._select_in_classic(self._selected_serial)
-        self.parent.set_library_count(len(self.games), len(shown))
+        self.parent.set_library_count(len(self.games) - len(later_discs), len(shown))
         if hasattr(self, "details"):
             self.details.show_game(self._selected_game())
 
@@ -8376,6 +8407,7 @@ class LibraryView(QWidget):
                     launchable=self._can_launch(g), favorite=g.serial in favs,
                     last_played=stats[g.serial]["last"], playtime=stats[g.serial]["total"],
                     collections=self.meta.collections_of(g.serial), added=self.meta.added.get(g.serial, 0.0),
+                    discs=len(self.discs_of(g.serial)),
                 ) for g in ordered
             ])
             if self._selected_serial:
@@ -8728,8 +8760,36 @@ class LibraryView(QWidget):
         if game and game.source_path and os.path.exists(game.source_path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(os.path.abspath(game.source_path))))
 
-    def _launch_in_pcsx2(self):
+    def _play_selected(self):
+        """Play: for a game on several discs, ask which one."""
         game = self._selected_game()
+        serials = self.discs_of(game.serial) if game else []
+        if len(serials) < 2 or self.ui_mode == theme.MODE_BIG_PICTURE:
+            return self._launch_in_pcsx2()
+        menu = QMenu(self)
+        last = max(serials, key=lambda s: self.meta.play_stats(s, self._play_index())["last"])
+        for i, s in enumerate(serials, 1):
+            g = self.games[s]
+            a = menu.addAction(f"Play Disc {i}" + ("  (last played)" if s == last and
+                                                     self.meta.play_stats(s, self._play_index())["last"] else ""))
+            a.setEnabled(self._can_launch(g))
+            a.triggered.connect(lambda _c=False, s=s: self._launch_in_pcsx2(s))
+        if self._running and self._running[0] in serials:
+            menu.addSeparator()
+            for i, s in enumerate(serials, 1):
+                if s != self._running[0] and self.games[s].source_path:
+                    a = menu.addAction(f"Change to Disc {i} in PCSX2…")
+                    a.triggered.connect(lambda _c=False, s=s, i=i: self._change_disc_help(s, i))
+        menu.exec(QCursor.pos())
+
+    def _change_disc_help(self, serial: str, n: int):
+        path = os.path.normpath(self.games[serial].source_path)
+        QApplication.clipboard().setText(path)
+        self._notify(f"Disc {n}'s location is on your clipboard. In PCSX2, open System > Change Disc > "
+                     f"From File… and paste it in the file name box.\n\n{path}", "Change disc")
+
+    def _launch_in_pcsx2(self, serial: Optional[str] = None):
+        game = self.games.get(serial) if serial else self._selected_game()
         t = self.parent.settings_tab
         exe = t.pcsx2_exe.text().strip()
         if not exe or not os.path.isfile(exe):
@@ -8769,6 +8829,7 @@ class LibraryView(QWidget):
         cmd = pcsx2_setup.launch_command(exe, game.source_path, fullscreen=t.opt_fullscreen.isChecked(),
                                          batch=batch)
         env = pcsx2_setup.launch_env()
+        removed = sorted(k for k in os.environ if k not in env)
         skip = self.skip_layers_for(game.serial)
         if skip:
             env = crashdoctor.launch_env(skip, crashdoctor.scan(exe), base=env)
@@ -8779,6 +8840,8 @@ class LibraryView(QWidget):
             return
         self._finish_running_game()
         self._running = (game.serial, time.time(), proc)
+        self.last_launch = {"game": f"{game.title or game.serial} ({game.serial})", "cmd": cmd,
+                            "started": self._running[1], "rc": None, "seconds": None, "env_removed": removed}
         self._running_batch = batch
         self.bp.set_playing(True)
         # Like other launchers: get out of the way while the game runs. A
@@ -8869,9 +8932,8 @@ class LibraryView(QWidget):
         so PCSX2 stays open and says what's wrong."""
         if self._running or serial not in self.games:
             return
-        self._selected_serial = serial
         self._retry_without_batch = True
-        self._launch_in_pcsx2()
+        self._launch_in_pcsx2(serial)
         if self._running:
             msg = ("PCSX2 closed straight away, which usually means it couldn't start the game. PCTX opened it "
                    "again and this time PCSX2 stays open, so it can show you what went wrong.")
@@ -8889,6 +8951,9 @@ class LibraryView(QWidget):
         serial, started, proc = self._running
         self._running = None
         self._play_timer.stop()
+        if getattr(self, "last_launch", None) and self.last_launch["started"] == started:
+            self.last_launch["rc"] = proc.poll()
+            self.last_launch["seconds"] = time.time() - started
         self.bp.set_playing(False)
         if proc.poll() is not None:
             self._restore_after_game()
@@ -8911,10 +8976,11 @@ class LibraryView(QWidget):
         """The few actions Big Picture hands to Python. Everything that needs a
         screen (install, settings, add, scan, confirm) lives in the page and talks
         to us through bp_rpc_methods() instead, so no native window ever opens."""
+        disc = serial if serial in self.games else None
         if serial and serial in self.games:
-            self._selected_serial = serial
+            self._selected_serial = self._disc_group.get(serial, serial)
         if action == "launch":
-            self._launch_in_pcsx2()
+            self._launch_in_pcsx2(disc)
         elif action == "exit":
             self.parent.set_ui_mode(theme.MODE_CLASSIC)
 
@@ -9052,7 +9118,10 @@ class LibraryView(QWidget):
             "launchable": self._can_launch(g), "favorite": g.serial in self.meta.favorites,
             "collections": self.meta.collections_of(g.serial),
             "playtime": stats["total"], "playtimeLabel": library_meta.format_duration(stats["total"]),
-            "lastPlayed": stats["last"], "running": bool(self._running and self._running[0] == g.serial),
+            "lastPlayed": stats["last"],
+            "running": bool(self._running and self._running[0] in self.discs_of(g.serial)),
+            "discs": [{"serial": s, "label": f"Disc {i}", "launchable": self._can_launch(self.games[s])}
+                      for i, s in enumerate(self.discs_of(g.serial), 1)] if len(self.discs_of(g.serial)) > 1 else [],
             "sessions": [{"start": s, "minutes": round((e - s) / 60)} for s, e in stats["sessions"][:8]],
             "patches": g.serial.upper() in self._patches_installed_index(), "patchesOn": patches_on,
             "cheats": cheats, "cheatsOn": len(cheats_on), "textures": textures,
@@ -9063,6 +9132,11 @@ class LibraryView(QWidget):
         }
 
     def _on_gameindex_ready(self):
+        # Disc numbers often only show in PCSX2's database names.
+        before = dict(getattr(self, "disc_sets", {}))
+        self._compute_disc_sets()
+        if self.disc_sets != before:
+            self._refresh_library()
         if hasattr(self, "details") and self.details.isVisible():
             self.details.show_game(self._selected_game())
 
@@ -10261,6 +10335,24 @@ class LibraryView(QWidget):
     def open_chd(self):
         feature_dialogs.ChdDialog(self).exec()
 
+    def _need_data_dir(self, title: str) -> bool:
+        d = self.parent.settings_tab.user_dir.text().strip()
+        if not d or not os.path.isdir(d):
+            self._notify("Set PCSX2's data folder in Settings first.", title, warn=True)
+            return False
+        return True
+
+    def open_save_manager(self):
+        if self._need_data_dir("Save Manager"):
+            tools_dialogs.SaveManagerDialog(self).exec()
+
+    def open_steam(self):
+        tools_dialogs.SteamDialog(self).exec()
+
+    def open_storage(self):
+        if self._need_data_dir("Storage"):
+            tools_dialogs.StorageDialog(self).exec()
+
     def _new_games_found(self, serials: List[str]):
         """A scan added games: offer to set them up, or just do it."""
         mode = app_settings().value("library/new_games", "ask", str)
@@ -11002,8 +11094,65 @@ class MainWindow(QMainWindow):
     def toggle_ui_mode(self):
         self.set_ui_mode(theme.MODE_CLASSIC if self.ui_mode == theme.MODE_BIG_PICTURE else theme.MODE_BIG_PICTURE)
 
+    # ---- new versions of PCTX ----
+    def check_app_update(self, manual: bool = False):
+        """Ask GitHub for PCTX's latest release (in the background) and say if
+        there's a newer one. Automatic checks run once a day at most."""
+        st = app_settings()
+        if not manual:
+            if not self.settings_tab.opt_app_updates.isChecked():
+                return
+            if not app_update.is_due(float(st.value("app/update_last_check", 0) or 0)):
+                return
+        lib = self.library_view
+
+        def done(rel, error):
+            if not manual:
+                st.setValue("app/update_last_check", time.time())
+            if error or rel is None:
+                if manual:
+                    self._app_update_msg("Couldn't check for updates right now. Try again later, or look at "
+                                         f"{app_update.RELEASES_PAGE}", info=True)
+                return
+            if not app_update.is_newer(rel.version, APP_VERSION):
+                if manual:
+                    self._app_update_msg(f"You have the latest version of {APP_NAME} ({APP_VERSION}).", info=True)
+                return
+            if not manual and st.value("app/update_skip", "", str) == rel.version:
+                return
+            self._show_app_update(rel, manual)
+        lib._run_task(lambda _p: app_update.latest_release(), done, busy=False)
+
+    def _app_update_msg(self, text: str, info: bool = False):
+        if self.ui_mode == theme.MODE_BIG_PICTURE:
+            self.library_view.bp.show_toast(text)
+        else:
+            QMessageBox.information(self, f"{APP_NAME} updates", text)
+
+    def _show_app_update(self, rel, manual: bool):
+        news = app_update.first_lines(rel.notes)
+        if self.ui_mode == theme.MODE_BIG_PICTURE:
+            self.library_view.bp.show_toast(f"{APP_NAME} {rel.version} is out. Get it from Help > Check for "
+                                            f"{APP_NAME} Updates in desktop mode.")
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle(f"{APP_NAME} {rel.version} is out")
+        box.setText(f"<b>{APP_NAME} {rel.version} is available.</b> You have {APP_VERSION}.")
+        box.setInformativeText((("What's new:\n" + news + "\n\n") if news else "") +
+                               "Download it from the release page and run it over this one. Your library and "
+                               "settings are kept.")
+        get = box.addButton("Open Download Page", QMessageBox.AcceptRole)
+        skip = None if manual else box.addButton("Skip This Version", QMessageBox.RejectRole)
+        box.addButton("Later", QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is get:
+            QDesktopServices.openUrl(QUrl(rel.url))
+        elif skip is not None and box.clickedButton() is skip:
+            app_settings().setValue("app/update_skip", rel.version)
+
     def show_initial(self):
         """Show the window the way it was left: fullscreen if Big Picture."""
+        QTimer.singleShot(8000, self.check_app_update)
         self.library_view.bp.prepare_window()
         if self.ui_mode == theme.MODE_BIG_PICTURE:
             self.showFullScreen()
@@ -11082,7 +11231,10 @@ class MainWindow(QMainWindow):
         for a in (lv.act_launch, lv.act_install, lv.act_graphics, lv.act_backups):
             m.addAction(a)
         m.addSeparator()
-        for a in (lv.act_setup_all, lv.act_patch_all, lv.act_updates, lv.act_chd, lv.act_doctor):
+        for a in (lv.act_setup_all, lv.act_patch_all, lv.act_updates):
+            m.addAction(a)
+        m.addSeparator()
+        for a in (lv.act_saves, lv.act_steam, lv.act_storage, lv.act_chd, lv.act_doctor):
             m.addAction(a)
         m.addSeparator()
         for a in (lv.act_folder, lv.act_remove):
@@ -11105,6 +11257,13 @@ class MainWindow(QMainWindow):
         keys_act = QAction("Keyboard Shortcuts…", self)
         keys_act.triggered.connect(self._show_shortcuts)
         m.addAction(keys_act)
+        m.addSeparator()
+        report_act = QAction("Report a Problem…", self)
+        report_act.triggered.connect(lambda: tools_dialogs.ReportDialog(self).exec())
+        m.addAction(report_act)
+        upd_act = QAction(f"Check for {APP_NAME} Updates…", self)
+        upd_act.triggered.connect(lambda: self.check_app_update(manual=True))
+        m.addAction(upd_act)
         about_act = QAction(f"About {APP_NAME}", self)
         about_act.triggered.connect(self._about)
         m.addAction(about_act)
@@ -11259,6 +11418,9 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    if "--self-test" in sys.argv:
+        import selftest
+        sys.exit(selftest.main_from_argv(sys.argv))
     set_windows_app_user_model_id()
     QCoreApplication.setOrganizationName(APP_NAME)
     QCoreApplication.setApplicationName(APP_NAME)

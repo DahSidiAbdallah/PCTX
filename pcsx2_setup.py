@@ -226,7 +226,7 @@ def check(exe: str, data_dir: str) -> Readiness:
 # Set by the packaged PCTX for its own Qt. PCSX2 is a Qt program too, and if it
 # inherits these it loads PCTX's Qt plugins (a different Qt version) and crashes
 # right after its window opens.
-_OWN_QT_VARS = ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORM",
+_OWN_QT_VARS = ("QT_API", "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORM",
                 "QTWEBENGINEPROCESS_PATH", "QTWEBENGINE_RESOURCES_PATH", "QTWEBENGINE_LOCALES_PATH",
                 "QTWEBENGINE_CHROMIUM_FLAGS", "QTWEBENGINE_DISABLE_SANDBOX")
 

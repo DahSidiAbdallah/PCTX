@@ -126,7 +126,7 @@ def test_big_picture_selection_and_actions_route_to_the_library(window, monkeypa
     add_games(window)
     lv = window.library_view
     launched = []
-    monkeypatch.setattr(lv, "_launch_in_pcsx2", lambda: launched.append(lv._selected_serial))
+    monkeypatch.setattr(lv, "_launch_in_pcsx2", lambda serial=None: launched.append(serial or lv._selected_serial))
     lv._on_bp_selection("SLUS-20001")
     assert window.state.current_game.serial == "SLUS-20001"
     lv._on_bp_action("launch", "SLUS-20002")
@@ -552,7 +552,7 @@ def test_pcsx2_quitting_at_once_in_batch_mode_starts_again_without_it(window, tm
         def poll(self):
             return 0
 
-    def fake_launch():
+    def fake_launch(serial=None):
         calls.append(getattr(lv, "_retry_without_batch", False))
         lv._retry_without_batch = False
         lv._running = ("SLUS-1", _t.time(), Done())
@@ -582,3 +582,21 @@ def test_pcsx2_does_not_inherit_the_packaged_apps_qt_settings(monkeypatch):
         "QT_PLUGIN_PATH": own + r"\PySide6\plugins", "QML2_IMPORT_PATH": "x", "_PYI_APPLICATION_HOME_DIR": own,
         "PATH": own + r";C:\Windows\system32", "HOME": "h"})
     assert env == {"PATH": r"C:\Windows\system32", "HOME": "h"}
+
+
+def test_a_game_on_two_discs_shows_once_and_plays_either_disc(window, monkeypatch, tmp_path):
+    lv = window.library_view
+    for serial, name in (("SLUS-20892", "Xenosaga Episode II (Disc 1)"), ("SLUS-21133", "Xenosaga Episode II (Disc 2)")):
+        iso = tmp_path / f"{name}.iso"
+        iso.write_bytes(b"")
+        lv.games[serial] = main.GameEntry(serial=serial, title="Xenosaga Episode II", source_path=str(iso))
+    lv._refresh_library()
+    shown = [lv.table.item(r, lv.COL_TITLE).data(Qt.UserRole) for r in range(lv.table.rowCount())]
+    assert shown == ["SLUS-20892"]
+    assert lv.discs_of("SLUS-21133") == ["SLUS-20892", "SLUS-21133"]
+    d = lv.game_details("SLUS-20892")
+    assert [x["serial"] for x in d["discs"]] == ["SLUS-20892", "SLUS-21133"]
+    launched = []
+    monkeypatch.setattr(lv, "_launch_in_pcsx2", lambda serial=None: launched.append(serial))
+    lv._on_bp_action("launch", "SLUS-21133")             # Big Picture's "Play Disc 2"
+    assert launched == ["SLUS-21133"] and lv._selected_serial == "SLUS-20892"

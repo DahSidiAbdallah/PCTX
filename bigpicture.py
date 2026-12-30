@@ -53,6 +53,7 @@ class BigPictureItem:
     playtime: float = 0.0             # total seconds played (PCSX2's own count where it has one)
     collections: tuple = ()
     added: float = 0.0                # when it joined the library, 0 = unknown
+    discs: int = 1                    # games on several discs show once
 
     def to_json_dict(self) -> dict:
         return {
@@ -72,6 +73,7 @@ class BigPictureItem:
             "played": self.last_played,
             "playtime": self.playtime,
             "collections": list(self.collections),
+            "discs": self.discs,
             "added": self.added,
         }
 

@@ -28,6 +28,11 @@ python -m pytest -q
 - Qt windows containing a web view are expensive and make teardown flaky when many are created in one process. Share one window per test module (see `tests/test_ui_modes.py`).
 - QtWebEngine occasionally crashes at interpreter exit in sandboxed environments. If a green run exits non-zero with no test failure, re-run it.
 - Network code takes an injectable `getter` (see `patches_online.py`) so tests never touch the network. Keep it that way.
+- Memory card tests use `memcard.format_card` to make a blank card in a temp folder. Never test against your own cards.
+
+### Testing a build
+
+`python packaging/build_release.py` runs the built `PCTX.exe --self-test` before making the installer and zip, and stops if it fails. It checks that every module and bundled file made it into the build, that Qt can draw, and that PCTX doesn't pass its own Qt settings on to PCSX2. Set `PCTX_TEST_PCSX2` to a spare or portable `pcsx2-qt.exe` and it also starts PCSX2 the way PCTX does and checks it's still running a few seconds later.
 
 ## Where to change what
 
@@ -66,4 +71,4 @@ python -m pytest -q
 
 ## Reporting bugs
 
-Include your Windows and Python versions, whether you are in Classic or Big Picture, what you expected, and what happened. For enhancement problems, the "What was searched" box in a game's Enhancements is the most useful thing to paste.
+The quickest way is **Help > Report a Problem** in the app, which collects the versions, the last launch and PCSX2's log for you. Otherwise include your Windows and Python versions, whether you are in Classic or Big Picture, what you expected, and what happened. For enhancement problems, the "What was searched" box in a game's Enhancements is the most useful thing to paste.

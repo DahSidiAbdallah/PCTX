@@ -733,6 +733,7 @@ function renderHero() {
     const pill = (on, label) => `<span class="pill${on ? ' on' : ''}">${svg(on ? 'check' : 'x')}${label}</span>`;
     $('badges').innerHTML = pill(it.patches, 'Patches') + pill(it.cheats, 'Cheats') + pill(it.textures, 'Texture pack') +
       (it.favorite ? `<span class="pill star">${svg('star')}Favorite</span>` : '') +
+      (it.discs > 1 ? `<span class="pill">${it.discs} discs</span>` : '') +
       (it.played ? `<span class="pill">Played ${ago(it.played)}</span>` : '');
   }
   renderActions();
@@ -874,7 +875,7 @@ const lib = {
 };
 function press(el) { if (!el) return; el.classList.add('press'); setTimeout(() => el.classList.remove('press'), 120); }
 function runAction(id, it) {
-  if (id === 'launch') return launch(it);
+  if (id === 'launch') return it.discs > 1 ? openDetails(it) : launch(it);
   if (id === 'details') return openDetails(it);
   if (id === 'install') { sfx.play('select'); return openEnhancements(it); }
   if (id === 'favorite') return toggleFavorite(it);
@@ -891,14 +892,14 @@ async function toggleFavorite(it) {
   heroFor = null; renderChips(); if (screen !== 'details') focusTile(false);
   toast(it.favorite ? `Added ${it.title} to Favorites` : `Removed ${it.title} from Favorites`, 'ok', 1600);
 }
-function launch(it) {
+function launch(it, disc) {
   if (!isGame(it) || !it.launchable) { sfx.play('error'); return; }
   sfx.play('launch');
   const o = $('launch');
   o.innerHTML = (it.cover ? `<img src="${esc(it.cover)}" alt="">` : `<div class="lph" style="background:linear-gradient(160deg,hsl(${hue(it.serial)},28%,30%),hsl(${hue(it.serial)},30%,14%))"></div>`) +
     `<div class="t">${esc(it.title)}</div><div class="s"><span class="spin"></span>Starting PCSX2…</div>`;
   o.classList.add('on');
-  setTimeout(() => send('launch', it.serial), 350);
+  setTimeout(() => send('launch', disc || it.serial), 350);
   setTimeout(() => o.classList.remove('on'), 2600);
 }
 function setMode(m, quiet) {
@@ -1478,7 +1479,9 @@ async function openGraphics(it, after) {
 let detailsFor = null, dIdx = 0, dData = null;
 function detailActions(d) {
   const a = [];
-  if (d.launchable) a.push({ id: 'launch', label: 'Play', icon: 'play', primary: true });
+  if (d.discs && d.discs.length) {
+    d.discs.forEach((x, i) => { if (x.launchable) a.push({ id: 'launch:' + x.serial, label: 'Play ' + x.label, icon: 'play', primary: i === 0 }); });
+  } else if (d.launchable) a.push({ id: 'launch', label: 'Play', icon: 'play', primary: true });
   a.push({ id: 'install', label: 'Enhancements', icon: 'wand', primary: !d.launchable });
   a.push({ id: 'graphics', label: 'Graphics', icon: 'chip' });
   a.push({ id: 'favorite', label: d.favorite ? 'Unfavorite' : 'Favorite', icon: 'star' });
@@ -1555,6 +1558,7 @@ function compatPanel(c) {
 function runDetailAction(id) {
   const it = detailsFor; if (!it) return;
   const back = () => refreshDetails();
+  if (id.startsWith('launch:')) return launch(it, id.slice(7));
   if (id === 'launch') return launch(it);
   if (id === 'install') { sfx.play('select'); return openEnhancements(it); }
   if (id === 'graphics') { sfx.play('select'); return openGraphics(it, back); }

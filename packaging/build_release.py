@@ -64,6 +64,36 @@ def find_iscc():
     return None
 
 
+def self_test(app: str):
+    """Run the built PCTX.exe's own checks (selftest.py) and stop if any fail.
+    Set PCTX_TEST_PCSX2 to a pcsx2-qt.exe to also check that PCSX2 really
+    starts the way PCTX starts it (use a spare or portable copy)."""
+    import json
+    out = os.path.join(BUILD, "selftest.json")
+    if os.path.exists(out):
+        os.remove(out)
+    cmd = [os.path.join(app, "PCTX.exe"), "--self-test", out]
+    pcsx2 = os.environ.get("PCTX_TEST_PCSX2", "")
+    if pcsx2 and os.path.isfile(pcsx2):
+        cmd += ["--pcsx2", pcsx2]
+    else:
+        print("PCTX_TEST_PCSX2 isn't set: skipping the check that PCSX2 starts from the built app.")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("QT_", "PYTHON"))}
+    rc = subprocess.call(cmd, env=env, timeout=180)
+    try:
+        with open(out, encoding="utf-8") as f:
+            res = json.load(f)
+    except (OSError, ValueError):
+        sys.exit(f"Self-test of the built app didn't finish (exit code {rc}).")
+    for r in res["results"]:
+        print(f"  [{'ok' if r['ok'] else 'FAIL'}] {r['check']}: {r['detail'].splitlines()[0] if r['detail'] else ''}")
+    if not res["ok"] or rc:
+        for r in res["results"]:
+            if not r["ok"]:
+                print(r["detail"])
+        sys.exit("The built app failed its self-test; not packaging it.")
+
+
 def main():
     v = version()
     print(f"Building PCTX {v}")
@@ -79,6 +109,8 @@ def main():
     for name in os.listdir(cache) if os.path.isdir(cache) else []:
         if name != ".gitkeep":
             os.remove(os.path.join(cache, name))
+
+    self_test(app)
 
     # ---- installer (installed copies keep settings in the registry, like a normal app)
     iscc = find_iscc()
