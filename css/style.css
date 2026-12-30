@@ -521,3 +521,31 @@ dialog{border-color:#7f93bb;background:var(--black)}
 .lay>header .from.sample{color:#05070d}
 @media(max-width:820px) and (max-height:760px){.hero .since{display:none}
 }
+
+/* GitHub in the top bar: room for the counts is kept from the start, so nothing moves when they arrive */
+.ghs,.ghd{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:0;color:#fff;text-decoration:none}
+.gh{width:24px;height:24px;flex:none;fill:currentColor}
+.cnt{display:inline-flex;align-items:center;gap:6px;visibility:hidden}
+.cnt.in{visibility:visible}
+.cnt svg{width:15px;height:15px;flex:none;fill:currentColor}
+.cnt b{font-weight:400;font-variant-numeric:tabular-nums;min-width:3.4ch}
+.ghd .cnt b{min-width:4.6ch}
+.ghs:hover b,.ghd:hover b{text-decoration:underline}
+nav .ghd{margin-left:-14px}
+.ghm{display:none}
+@media(max-width:1020px){nav .ghd{display:none}
+}
+@media(max-width:820px){.ghm{display:flex;gap:18px;position:absolute;left:var(--pad);bottom:16px;margin:0;font-size:16px}
+}
+@media(max-width:520px){nav .ghs{display:none}
+}
+@media(max-width:820px){.mm{padding-bottom:60px}
+}
+@media(max-width:820px) and (max-height:700px){.show1 .obj{width:11vh;height:11vh}
+}
+@media(max-width:820px) and (max-height:600px){.show1{display:none}
+}
+/* the bottom right corner stays free for the host's badge */
+.hud{gap:34px}
+.hud span:first-child{margin-right:0}
+.on1 button{right:auto;left:var(--pad)}
