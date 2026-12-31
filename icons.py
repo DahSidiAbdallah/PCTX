@@ -56,6 +56,15 @@ _MDI_NAMES = {
     "big_picture": "mdi6.fullscreen",
     "details": "mdi6.dock-right",
     "enhance": "mdi6.auto-fix",
+    "history": "mdi6.history",
+    "export": "mdi6.export",
+    "import": "mdi6.import",
+    "save": "mdi6.content-save-outline",
+    "storage": "mdi6.harddisk",
+    "steam": "mdi6.steam",
+    "bug": "mdi6.bug-outline",
+    "memcard": "mdi6.sd",
+    "update": "mdi6.update",
 }
 
 

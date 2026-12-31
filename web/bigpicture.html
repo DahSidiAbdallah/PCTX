@@ -181,6 +181,35 @@
   .cat.focus { box-shadow: 0 0 0 2px var(--ring); background: rgba(var(--fg-rgb),.1); color: var(--text); }
   #pane { flex: 1; min-width: 0; max-width: 60rem; position: relative; }
 
+  /* ---- tools rows: covers, badges, meters, stat tiles ---- */
+  .row.item { gap: 1rem; padding: .55rem 1.15rem .55rem .7rem; }
+  .row.item .thumb { width: 2.7rem; height: 3.7rem; border-radius: .3rem; flex: none; background: rgba(var(--fg-rgb),.07) center/cover no-repeat;
+    box-shadow: 0 .2rem .6rem rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .row.item .thumb.icon { width: 2.7rem; height: 2.7rem; border-radius: .5rem; }
+  .row.item .thumb .i { width: 1.3rem; height: 1.3rem; }
+  .row.item.dim .thumb, .row.item.dim .lab { opacity: .55; }
+  .row.item .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.item .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .vals { text-align: right; flex: none; }
+  .row .vals .v1 { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row .vals .v2 { color: var(--muted); font-size: .84rem; margin-top: .15rem; }
+  .badges { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .35rem; }
+  .badge { font-size: .74rem; font-weight: 700; letter-spacing: .02em; padding: .12rem .55rem; border-radius: 1rem; color: var(--accent-2); background: rgba(26,159,255,.14); }
+  .badge.ok { color: #7fe39a; background: rgba(63,191,95,.15); } .badge.warn { color: #f2c35b; background: rgba(224,165,38,.15); }
+  .badge.err { color: #ff8a84; background: rgba(240,82,74,.15); } .badge.mute { color: var(--text-2); background: rgba(var(--fg-rgb),.08); }
+  .row.meter { background: none; border: none; cursor: default; min-height: 0; padding: .3rem .2rem .6rem; flex-direction: column; align-items: stretch; gap: .45rem; }
+  .meter .track { height: .45rem; border-radius: .3rem; background: rgba(var(--fg-rgb),.1); overflow: hidden; }
+  .meter .track i { display: block; height: 100%; border-radius: .3rem; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .meter .track i.warn { background: linear-gradient(90deg, #e0a526, #f2c35b); }
+  .meter .txt { color: var(--text-2); font-size: .9rem; display: flex; justify-content: space-between; }
+  .row.stats { background: none; border: none; cursor: default; min-height: 0; padding: .2rem 0 .4rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .7rem; }
+  .stat { background: rgba(22,29,38,.86); border: 1px solid var(--line); border-radius: .55rem; padding: .8rem 1rem; }
+  .stat .k { color: var(--muted); font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .stat .n { font-size: 1.45rem; font-weight: 700; margin-top: .2rem; font-variant-numeric: tabular-nums; }
+  .row.info.mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: .82rem; line-height: 1.45; white-space: pre-wrap; background: rgba(0,0,0,.25); cursor: text; user-select: text; }
+  html.light .stat { background: #ffffff; } html.light .row.info.mono { background: #f1f5f9; }
+  html.light .badge.ok { color: #17602d; } html.light .badge.warn { color: #8a5a00; } html.light .badge.err { color: #b42318; }
+
   /* ---- shared list (settings pane + modal sheets) ---- */
   .list { height: 100%; overflow-y: auto; padding: 0 .6rem 2rem; scrollbar-width: thin; scrollbar-color: rgba(var(--fg-rgb),.18) transparent; scroll-behavior: smooth; }
   .list.swap { animation: heroIn var(--med) var(--ease); }
@@ -501,6 +530,17 @@ const ICON = {
   sort: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   wand: '<path d="M4 20L15 9"/><path d="M14.5 4.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8zM19 10l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5zM9 3l.5 1 1 .5-1 .5L9 6l-.5-1-1-.5 1-.5z"/>',
 };
+Object.assign(ICON, {
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.2-.4-.4-2.2z"/>',
+  card: '<path d="M7 2.5h7.5L19 7v13a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1-1.5z"/><path d="M10 3v4M13 3v4M16 5v2"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  steam: '<circle cx="15.5" cy="8.5" r="3.5"/><circle cx="8" cy="16" r="2.5"/><path d="M10.3 15l2.7-3.8M2.5 12.5l3.4 1.5"/><circle cx="12" cy="12" r="9.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.3-2.5 3.8M12 17.2v.3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L3.5 9"/><path d="M3.5 3.5V9H9M4 13a8 8 0 0 0 14.6 4.5l1.9-2.5"/><path d="M20.5 20.5V15H15"/>',
+});
 const svg = (name, cls) => `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ''}</svg>`;
 
 // ======================================================================= Python bridge
@@ -550,7 +590,7 @@ function toast(msg, kind, ms) {
 // ======================================================================= state
 let games = [];               // from Python
 let items = [];               // what the stage shows (filtered games + action tiles)
-let screen = 'library';       // 'library' | 'settings'
+let screen = 'library';       // 'library' | 'settings' | 'tools' | 'details'
 let zone = 'shelf';           // library: nav|chips|shelf|actions   settings: nav|cats|rows
 let idx = 0, navIdx = 0, actIdx = 0, catIdx = 0;
 let modalList = null;          // the open modal's List, if any
@@ -559,6 +599,7 @@ let mode = 'shelf';
 
 const NAV = [
   { id: 'library', label: 'Library', icon: 'library' },
+  { id: 'tools', label: 'Tools', icon: 'tools' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
   { id: 'exit', label: '', icon: 'power', title: 'Exit Big Picture' },
 ];
@@ -792,7 +833,7 @@ function refreshFocus() {
   if (focusedEl) focusedEl.classList.toggle('away', zone !== 'shelf' || !!modalList || screen !== 'library');
   actionsKey = ''; renderActions();
   if (!games.length) renderWelcome();
-  if (screen === 'settings') { renderCats(); paneList.render(); }
+  if (isPane()) { renderCats(); paneList.render(); }
   if (screen === 'details') renderDetails();
   renderPrompt();
 }
@@ -933,8 +974,10 @@ function showScreen(id) {
   screen = id;
   navIdx = NAV.findIndex((n) => n.id === id);
   $('library').classList.toggle('on', id === 'library');
-  $('settings').classList.toggle('on', id === 'settings');
-  if (id === 'settings') { zone = 'cats'; renderCats(); loadCategory(true); }
+  const pane = id === 'settings' || id === 'tools';
+  $('settings').classList.toggle('on', pane);
+  $('settings').setAttribute('aria-label', id === 'tools' ? 'Tools' : 'Settings');
+  if (pane) { CATS = id === 'tools' ? TOOL_CATS : SETTINGS_CATS; catIdx = catMemory[id] || 0; zone = 'cats'; renderCats(); loadCategory(true); }
   else { zone = games.length ? (items.length ? 'shelf' : 'chips') : 'welcome'; }
   refreshFocus();
 }
@@ -946,7 +989,7 @@ function confirmExit() {
 
 // ======================================================================= lists (settings pane + modals)
 // A list is a column of rows: head | info | button | toggle | slider | choice | check | radio | field.
-const FOCUSABLE = ['button', 'toggle', 'slider', 'choice', 'check', 'radio', 'field'];
+const FOCUSABLE = ['button', 'toggle', 'slider', 'choice', 'check', 'radio', 'field', 'item'];
 class List {
   constructor(el, opts) { this.el = el; this.rows = []; this.idx = 0; this.title = ''; this.sub = ''; Object.assign(this, opts || {}); }
   focusable(r) { return r && FOCUSABLE.includes(r.t) && !r.disabled; }
@@ -960,12 +1003,16 @@ class List {
     this.render(!keep);
     if (animate) { this.el.classList.remove('swap'); void this.el.offsetWidth; this.el.classList.add('swap'); }
   }
-  active() { return modalList ? modalList === this : (screen === 'settings' && zone === 'rows' && this === paneList); }
+  active() { return modalList ? modalList === this : (isPane() && zone === 'rows' && this === paneList); }
   rowHTML(r, i) {
     const f = this.active() && this.idx === i ? ' focus' : '', d = r.disabled ? ' disabled' : '';
     const lab = `<div class="grow"><div class="lab">${esc(r.label)}</div>${r.desc ? `<div class="desc">${esc(r.desc)}</div>` : ''}</div>`;
     switch (r.t) {
       case 'head': return `<div class="row head">${esc(r.label)}</div>`;
+      case 'item': return itemHTML(r, i, f, d);
+      case 'meter': return `<div class="row meter"><div class="track"><i class="${r.fill >= 0.9 ? 'warn' : ''}" style="width:${Math.round(clamp(r.fill || 0, 0, 1) * 100)}%"></i></div><div class="txt"><span>${esc(r.label)}</span><span>${esc(r.right || '')}</span></div></div>`;
+      case 'stats': return `<div class="row stats">${r.tiles.map((x) => `<div class="stat"><div class="k">${esc(x.l)}</div><div class="n">${esc(x.v)}</div></div>`).join('')}</div>`;
+      case 'mono': return `<div class="row info mono">${esc(r.label)}</div>`;
       case 'info': return `<div class="row info ${r.kind || ''}">${r.spin ? '<span class="spin"></span>' : ''}${esc(r.label)}</div>`;
       case 'toggle': return `<div class="row${f}${d}" data-r="${i}" role="switch" aria-checked="${!!r.on}">${lab}<div class="sw${r.on ? ' on' : ''}"></div></div>`;
       case 'slider': { const p = (r.value - r.min) / (r.max - r.min) * 100;
@@ -1018,7 +1065,7 @@ class List {
     const r = this.rows[i]; if (!r || r.disabled) return;
     this.idx = i;
     const el = this.el.querySelector(`.row[data-r="${i}"]`);
-    if (r.t === 'toggle' || r.t === 'check') { r.on = !r.on; sfx.play('toggle'); this.render(false); if (r.set) r.set(r.on); }
+    if (r.t === 'toggle' || r.t === 'check' || (r.t === 'item' && r.check)) { r.on = !r.on; sfx.play('toggle'); this.render(false); if (r.set) r.set(r.on); }
     else if (r.t === 'radio') { this.rows.forEach((x) => { if (x.t === 'radio' && x.group === r.group) x.on = false; }); r.on = true; sfx.play('toggle'); this.render(false); if (r.set) r.set(true); }
     else if (r.t === 'choice') this.adjust(1);
     else if (r.t === 'slider') this.render(false);
@@ -1049,18 +1096,30 @@ function closeModal(quiet) {
 function closeAllModals(quiet) { modalStack.length = 0; modalList = null; $('modal').classList.remove('on'); if (!quiet) sfx.play('close'); refreshFocus(); }
 
 // ======================================================================= settings screen
-const CATS = [
+const isPane = () => screen === 'settings' || screen === 'tools';
+const catMemory = {};
+const SETTINGS_CATS = [
   { id: 'interface', label: 'Interface', icon: 'grid' },
   { id: 'pcsx2', label: 'PCSX2', icon: 'chip' },
   { id: 'library', label: 'Library', icon: 'library' },
   { id: 'about', label: 'About', icon: 'info' },
 ];
+const TOOL_CATS = [
+  { id: 'saves', label: 'Saves', icon: 'card' },
+  { id: 'textures', label: 'Texture Packs', icon: 'layers' },
+  { id: 'storage', label: 'Storage', icon: 'disk' },
+  { id: 'steam', label: 'Steam', icon: 'steam' },
+  { id: 'help', label: 'Help', icon: 'help' },
+];
+let CATS = SETTINGS_CATS;
 function renderCats() {
-  $('cats').innerHTML = CATS.map((c, i) => `<div class="cat${i === catIdx ? ' active' : ''}${!modalList && screen === 'settings' && zone === 'cats' && i === catIdx ? ' focus' : ''}" data-c="${i}">${svg(c.icon)}${c.label}</div>`).join('');
+  $('cats').innerHTML = CATS.map((c, i) => `<div class="cat${i === catIdx ? ' active' : ''}${!modalList && isPane() && zone === 'cats' && i === catIdx ? ' focus' : ''}" data-c="${i}">${svg(c.icon)}${c.label}</div>`).join('');
 }
 let settingsCache = null, appInfo = null;
 async function loadCategory(animate) {
   const id = CATS[catIdx].id;
+  catMemory[screen] = catIdx;
+  if (screen === 'tools') return loadTool(id, animate);
   if (id === 'pcsx2') {
     if (!settingsCache) paneList.set([{ t: 'info', label: 'Loading…', spin: true }], { title: 'PCSX2', sub: '' });
     showPcsx2(settingsCache || await rpc('settings.get'), animate);
@@ -1155,6 +1214,315 @@ const settingsNav = {
     sfx.play('back'); showScreen('library');
   },
 };
+
+// ======================================================================= tools screen
+// Saves, texture packs, storage, Steam and help: the desktop tool windows,
+// rebuilt as controller-friendly lists. Python does the work (bp_tools.py).
+const tools = { saves: null, cardIdx: 0, textures: null, texFilter: 'all', storage: null, steam: null, steamSel: null, steamOpts: { fullscreen: true } };
+const TOOL_SUB = {
+  saves: 'The saves on your PCSX2 memory cards',
+  textures: 'Texture packs and dumped textures for each game',
+  storage: 'How much space each game’s files take',
+  steam: 'Play your PS2 games from Steam',
+  help: 'Something not working, or a new version out?',
+};
+const TOOL_LOAD = {
+  saves: ['tools.cards', 'Reading your memory cards…'],
+  textures: ['tools.textures', 'Looking through your texture folders…'],
+  storage: ['tools.storage', 'Adding up what each game uses…'],
+  steam: ['tools.steam', 'Looking for Steam…'],
+};
+const TOOL_ROWS = { saves: () => savesRows(), textures: () => texRows(), storage: () => storageRows(), steam: () => steamRows(), help: () => helpRows() };
+const toolLabel = (id) => TOOL_CATS.find((c) => c.id === id).label;
+const onTool = (id) => screen === 'tools' && CATS[catIdx].id === id;
+const nameOf = (serial) => { const g = games.find((x) => x.serial === serial); return g ? g.title : serial; };
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+// Pop-ups open compact and only grow to the full sheet when a long list arrives.
+function fitModal(list, n) { if (n > 4 && modalList === list) { list.small = false; $('card').classList.remove('small'); } }
+const closeRow = (label) => ({ t: 'button', key: 'close', label: label || 'Close', cls: 'center', act: () => closeModal() });
+
+function itemHTML(r, i, f, d) {
+  const thumb = r.icon ? `<div class="thumb icon">${svg(r.icon)}</div>`
+    : r.cover !== undefined ? `<div class="thumb"${r.cover ? ` style="background-image:url(&quot;${esc(r.cover)}&quot;)"` : ''}>${r.cover ? '' : svg('card')}</div>` : '';
+  const cb = r.check ? `<div class="cb${r.on ? ' on' : ''}">${r.on ? svg('check') : ''}</div>` : '';
+  const badges = r.badges && r.badges.length ? `<div class="badges">${r.badges.map((b) => `<span class="badge ${b.k || ''}">${esc(b.l)}</span>`).join('')}</div>` : '';
+  const vals = r.value || r.value2 ? `<div class="vals">${r.value ? `<div class="v1">${esc(r.value)}</div>` : ''}${r.value2 ? `<div class="v2">${esc(r.value2)}</div>` : ''}</div>` : '';
+  return `<div class="row item${r.dim ? ' dim' : ''}${f}${d}" data-r="${i}" role="${r.check ? 'checkbox' : 'button'}"${r.check ? ` aria-checked="${!!r.on}"` : ''}>`
+    + `${cb}${thumb}<div class="grow"><div class="lab">${esc(r.label)}</div>${r.desc ? `<div class="desc">${esc(r.desc)}</div>` : ''}${badges}</div>${vals}</div>`;
+}
+
+function showTool(id, rows, animate) {
+  if (!onTool(id)) return;
+  paneList.set(rows, { keep: !animate, title: toolLabel(id), sub: TOOL_SUB[id], animate });
+}
+async function loadTool(id, animate) {
+  if (id === 'help') {
+    showTool(id, helpRows(), animate);
+    if (!appInfo) { appInfo = await rpc('app.info'); showTool(id, helpRows(), false); }
+    return;
+  }
+  const [method, wait] = TOOL_LOAD[id];
+  if (tools[id]) showTool(id, TOOL_ROWS[id](), animate);
+  else if (onTool(id)) paneList.set([{ t: 'info', label: wait, spin: true }], { title: toolLabel(id), sub: TOOL_SUB[id], animate });
+  const r = await rpc(method, id === 'steam' && tools.steam ? { account: tools.steam.account } : {});
+  if (r.error) {
+    tools[id] = null;
+    return showTool(id, [{ t: 'info', label: r.error, kind: 'warn' },
+      { t: 'button', key: 'retry', label: 'Try again', icon: 'refresh', cls: 'center', act: () => loadTool(id, true) }], true);
+  }
+  tools[id] = r;
+  if (id === 'steam') syncSteamSel();
+  showTool(id, TOOL_ROWS[id](), false);
+}
+// After something changed on disk: refetch what's on screen, forget the rest.
+function refreshTools() {
+  const shown = screen === 'tools' ? CATS[catIdx].id : null;
+  ['saves', 'textures', 'storage'].forEach((k) => { if (k !== shown) tools[k] = null; });
+  if (shown && shown !== 'help') loadTool(shown, false);
+}
+async function runTool(method, arg, onDone) {
+  const r = await rpc(method, arg);
+  if (r.error) { sfx.play('error'); toast(r.error, 'err', 5000); return null; }
+  sfx.play('success');
+  if (r.message) toast(r.message, 'ok', 3200);
+  closeAllModals(true);
+  refreshTools();
+  if (onDone) onDone();
+  return r;
+}
+function confirmTool({ title, sub, label, danger = true, method, arg, onDone }) {
+  openModal({ small: true, title, sub, rows: [
+    { t: 'button', key: 'yes', label, cls: danger ? 'danger' : 'primary', act: () => runTool(method, arg, onDone) },
+    { t: 'button', key: 'no', label: 'Cancel', cls: 'center', act: () => closeModal() }] });
+}
+
+// ---------------------------------------------------------------- saves
+function saveRow(c, sv, key, onDone, showCard) {
+  const name = sv.game || sv.title;
+  return { t: 'item', key, cover: sv.cover, label: name,
+    desc: [sv.title !== name ? sv.title : '', showCard ? c.name : '', !sv.game && sv.serial ? sv.serial : ''].filter(Boolean).join('  ·  ') || sv.name,
+    value: sv.size, value2: sv.when, act: () => openSave(c, sv, onDone) };
+}
+function savesRows() {
+  const d = tools.saves;
+  if (!d.cards.length) return [{ t: 'info', label: 'No memory cards yet. PCSX2 makes one the first time a game saves.' }];
+  tools.cardIdx = clamp(tools.cardIdx, 0, d.cards.length - 1);
+  const c = d.cards[tools.cardIdx], rows = [];
+  rows.push({ t: 'choice', key: 'card', label: 'Memory card', desc: c.slot ? `In slot ${c.slot}` : 'Not in a slot',
+    value: tools.cardIdx, options: d.cards.map((x, i) => ({ v: i, l: x.name })), set: (v) => { tools.cardIdx = v; showTool('saves', savesRows(), false); } });
+  if (c.error) rows.push({ t: 'info', label: "This card can't be read: " + c.error, kind: 'err' });
+  else if (c.unformatted) rows.push({ t: 'info', label: 'This card is empty and not formatted yet. A game formats it the first time it saves, or you can format it from the PS2 menu (System > Start BIOS in PCSX2).' });
+  else {
+    rows.push({ t: 'meter', fill: c.fill, label: `${c.used} used`, right: `${c.free} free` });
+    rows.push({ t: 'head', label: plural(c.saves.length, 'save') });
+    c.saves.forEach((sv) => rows.push(saveRow(c, sv, 's:' + sv.name)));
+    if (!c.saves.length) rows.push({ t: 'info', label: 'Nothing saved on this card yet.' });
+  }
+  return rows;
+}
+function openSave(c, sv, onDone) {
+  const name = sv.game || sv.title;
+  const others = tools.saves.cards.filter((x) => x.path !== c.path && !x.error && !x.unformatted);
+  openModal({ small: true, title: name, sub: [sv.title !== name ? sv.title : '', c.name, sv.size, sv.when].filter(Boolean).join('  ·  '), rows: [
+    { t: 'button', key: 'copy', label: 'Copy to another card', icon: 'copy', value: others.length ? '' : 'No other card', disabled: !others.length,
+      act: () => openModal({ small: true, title: 'Copy to which card?', sub: name, rows: others.map((o, i) => (
+        { t: 'button', key: 'c' + i, label: o.name, icon: 'card', desc: `${o.slot ? 'Slot ' + o.slot + '  ·  ' : ''}${o.free} free`, value: '',
+          act: () => runTool('tools.save_copy', { card: c.path, names: [sv.name], dest: o.path }, onDone) })).concat([closeRow('Back')]) }) },
+    { t: 'button', key: 'older', label: 'Restore an older version', icon: 'history', value: '', act: () => openOlder(c, sv, onDone) },
+    { t: 'button', key: 'del', label: 'Delete this save', icon: 'trash', value: '',
+      act: () => confirmTool({ title: 'Delete this save?', sub: `${name} on ${c.name}. PCTX keeps a copy of the card first, so you can bring it back with Restore an older version.`,
+        label: 'Delete', method: 'tools.save_delete', arg: { card: c.path, names: [sv.name] }, onDone }) },
+    closeRow()] });
+}
+async function openOlder(c, sv, onDone) {
+  const serials = sv.discs && sv.discs.length ? sv.discs : sv.serial ? [sv.serial] : [];
+  const list = openModal({ small: true, title: 'Older versions', sub: (sv.game || sv.title) + '  ·  restores onto ' + c.name, rows: [{ t: 'info', label: 'Looking through the copies PCTX kept…', spin: true }] });
+  const r = serials.length ? await rpc('tools.save_backups', { serials }) : { backups: [] };
+  if (modalList !== list) return;
+  if (r.error || !r.backups.length) {
+    return list.set([{ t: 'info', label: r.error || 'There are no older copies of this save yet. PCTX keeps one whenever it changes a card, and when it backs up a game before you play.' }, closeRow('Back')]);
+  }
+  fitModal(list, r.backups.length);
+  list.set(r.backups.map((b) => ({ t: 'button', key: 'b' + b.i, icon: 'history', label: b.when ? 'Saved ' + b.when : b.title, desc: b.label, value: '',
+    act: () => confirmTool({ title: 'Restore this version?', sub: `The ${b.title} save from ${b.when || b.label} goes back onto ${c.name}, in place of the one there now. PCTX keeps a copy of the card first.`,
+      label: 'Restore', danger: false, method: 'tools.save_restore', arg: { i: b.i, card: c.path }, onDone }) })).concat([closeRow('Back')]));
+}
+async function openGameSaves(it) {
+  const list = openModal({ small: true, title: it.title, sub: 'Saves', rows: [{ t: 'info', label: 'Reading your memory cards…', spin: true }] });
+  const d = await rpc('tools.cards');
+  if (modalList !== list) return;
+  if (d.error) return list.set([{ t: 'info', label: d.error, kind: 'warn' }, closeRow()]);
+  tools.saves = d;
+  const mine = (sv) => sv.serial === it.serial || (sv.discs || []).includes(it.serial);
+  const rows = [];
+  d.cards.forEach((c) => c.saves.filter(mine).forEach((sv) => rows.push(saveRow(c, sv, c.path + sv.name, () => openGameSaves(it), true))));
+  const home = d.cards.find((c) => !c.error && !c.unformatted);
+  if (!rows.length) rows.push({ t: 'info', label: 'No saves for this game on your memory cards.' });
+  if (home) rows.push({ t: 'button', key: 'older', label: 'Restore an older save', icon: 'history', desc: 'From the copies PCTX kept, onto ' + home.name, value: '',
+    act: () => openOlder(home, { serial: it.serial, discs: [it.serial], title: it.title, game: it.title }, () => openGameSaves(it)) });
+  rows.push(closeRow());
+  const n = rows.filter((r) => r.t === 'item').length;
+  fitModal(list, n);
+  list.set(rows, { sub: n ? plural(n, 'save') : 'Saves', animate: true });
+}
+
+// ---------------------------------------------------------------- texture packs
+function texBadges(g) {
+  const b = [];
+  if (g.packFiles) b.push(g.linked ? { l: `Shares ${nameOf(g.linked)}’s pack`, k: 'mute' } : { l: 'Texture pack', k: 'ok' });
+  if (g.dumpFiles) b.push(g.upscaled ? { l: 'Upscaled' } : { l: plural(g.dumpFiles, 'dumped texture'), k: 'mute' });
+  return b;
+}
+async function texOption(key, on) {
+  const r = await rpc('tools.texture_option', { key, on });
+  if (r.error) { sfx.play('error'); toast(r.error, 'err', 4500); }
+  else Object.assign(tools.textures, r);
+  showTool('textures', texRows(), false);
+}
+function texRows() {
+  const d = tools.textures, rows = [], f = tools.texFilter;
+  rows.push({ t: 'head', label: 'In PCSX2' });
+  if (!d.iniFound) rows.push({ t: 'info', label: "PCSX2's settings file wasn't found. Start PCSX2 once, then come back.", kind: 'warn' });
+  rows.push({ t: 'toggle', key: 'replace', label: 'Load texture packs', desc: 'PCSX2 swaps in the textures from installed packs', on: d.replace, disabled: !d.iniFound,
+    set: (on) => texOption('LoadTextureReplacements', on) });
+  rows.push({ t: 'toggle', key: 'dump', label: 'Dump textures while playing', desc: 'Saves the game’s own textures so they can be AI-upscaled. It slows games down, so turn it off when you’re done.',
+    on: d.dump, disabled: !d.iniFound, set: (on) => texOption('DumpReplaceableTextures', on) });
+  const nPack = d.games.filter((g) => g.packFiles).length, nDumps = d.games.filter((g) => g.dumpFiles).length;
+  rows.push({ t: 'head', label: 'Games' });
+  rows.push({ t: 'choice', key: 'filter', label: 'Show', value: f, set: (v) => { tools.texFilter = v; showTool('textures', texRows(), false); },
+    options: [{ v: 'all', l: `All games (${d.games.length})` }, { v: 'pack', l: `With a texture pack (${nPack})` }, { v: 'dumps', l: `With dumped textures (${nDumps})` }, { v: 'none', l: 'Nothing yet' }] });
+  const shown = d.games.filter((g) => f === 'all' || (f === 'pack' ? g.packFiles : f === 'dumps' ? g.dumpFiles : !g.packFiles && !g.dumpFiles));
+  shown.forEach((g) => rows.push({ t: 'item', key: 'g:' + g.serial, cover: g.cover, label: g.title, desc: g.serial, badges: texBadges(g),
+    value: g.packSize || g.dumpSize || '', dim: !g.packFiles && !g.dumpFiles, act: () => openTexGame(g) }));
+  if (!shown.length) rows.push({ t: 'info', label: 'No games here.' });
+  return rows;
+}
+function openTexGame(g, onDone) {
+  const game = games.find((x) => x.serial === g.serial), rows = [];
+  rows.push({ t: 'stats', tiles: [{ l: 'Texture pack', v: g.packFiles ? g.packSize : 'None' }, { l: 'Dumped textures', v: g.dumpFiles ? g.dumpSize : 'None' }] });
+  if (g.linked) rows.push({ t: 'info', label: `Uses the texture pack of ${nameOf(g.linked)}.` });
+  if (game) rows.push({ t: 'button', key: 'find', label: g.packFiles ? 'Find another texture pack' : 'Find a texture pack', icon: 'wand', desc: 'Searches online and installs it, in Enhancements', value: '',
+    act: () => { closeAllModals(true); openEnhancements(game); } });
+  if (g.packFiles) rows.push({ t: 'button', key: 'rm', label: g.linked ? 'Stop sharing the pack' : 'Remove the texture pack', icon: 'trash', value: '',
+    act: () => confirmTool({ title: g.linked ? 'Stop sharing the pack?' : 'Remove the texture pack?',
+      sub: g.linked ? `${g.title} stops using ${nameOf(g.linked)}’s pack. The pack itself stays.` : `${plural(g.packFiles, 'file')} (${g.packSize}) go to the Recycle Bin.`,
+      label: g.linked ? 'Stop sharing' : 'Remove', method: 'tools.texture_remove', arg: { serial: g.serial }, onDone }) });
+  if (g.dumpFiles) rows.push({ t: 'button', key: 'dd', label: 'Delete the dumped textures', icon: 'trash', value: '',
+    desc: g.upscaled ? 'They’re upscaled already, so they’re safe to delete' : 'They’re only needed to make an AI upscale',
+    act: () => confirmTool({ title: 'Delete the dumped textures?', sub: `${plural(g.dumpFiles, 'file')} (${g.dumpSize}) go to the Recycle Bin.`,
+      label: 'Delete', method: 'tools.dumps_delete', arg: { serial: g.serial }, onDone }) });
+  if (g.dumpFiles && !g.upscaled) rows.push({ t: 'info', label: 'To AI-upscale them, open Texture Packs in desktop mode.' });
+  rows.push(closeRow());
+  openModal({ small: true, title: g.title, sub: g.serial, rows });
+}
+async function openGameTextures(it, onDone) {
+  if (!tools.textures) {
+    const list = openModal({ small: true, title: it.title, sub: 'Textures', rows: [{ t: 'info', label: 'Looking through your texture folders…', spin: true }] });
+    const r = await rpc('tools.textures');
+    if (modalList !== list) return;
+    if (r.error) return list.set([{ t: 'info', label: r.error, kind: 'warn' }, closeRow()]);
+    tools.textures = r;
+    closeModal(true);
+  }
+  const g = tools.textures.games.find((x) => x.serial === it.serial) || { serial: it.serial, title: it.title, packFiles: 0, dumpFiles: 0 };
+  openTexGame(g, onDone);
+}
+
+// ---------------------------------------------------------------- storage
+function storageRows() {
+  const d = tools.storage, rows = [];
+  rows.push({ t: 'stats', tiles: [{ l: 'In all', v: d.total }, { l: 'Texture packs', v: d.packs }, { l: 'Texture dumps', v: d.dumpsTotal }, { l: 'States & backups', v: d.other }] });
+  if (d.upscaledCount) rows.push({ t: 'button', key: 'upall', label: 'Delete the dumps of upscaled games', icon: 'trash', value: '',
+    desc: `${plural(d.upscaledCount, 'game')} already ${d.upscaledCount === 1 ? 'has' : 'have'} an AI upscale, so ${d.upscaledCount === 1 ? 'its' : 'their'} dumps aren’t needed`,
+    act: () => confirmTool({ title: 'Delete the dumps of upscaled games?', sub: 'Only dumped textures that already have an upscaled copy go to the Recycle Bin. The upscaled packs stay.',
+      label: 'Delete', method: 'tools.storage_dumps', arg: { serials: d.games.filter((g) => g.upscaled).map((g) => g.serial), upscaledOnly: true } }) });
+  rows.push({ t: 'head', label: 'By game' });
+  d.games.forEach((g) => rows.push({ t: 'item', key: 'g:' + g.serial, cover: g.cover, label: g.title, value: g.total,
+    desc: [g.packs && 'Packs ' + g.packs, g.dumps && 'Dumps ' + g.dumps, g.states && 'States ' + g.states, g.backups && 'Backups ' + g.backups].filter(Boolean).join('  ·  '),
+    badges: g.upscaled ? [{ l: 'Dumps upscaled' }] : [], act: () => openStorageGame(g) }));
+  if (!d.games.length) rows.push({ t: 'info', label: 'Nothing is taking up space yet.' });
+  return rows;
+}
+function openStorageGame(g) {
+  const rows = [{ t: 'stats', tiles: [g.packs && { l: 'Texture pack', v: g.packs }, g.dumps && { l: 'Dumps', v: g.dumps }, g.states && { l: 'Save states', v: g.states }, g.backups && { l: 'Backups', v: g.backups }].filter(Boolean) }];
+  if (g.dumps) rows.push({ t: 'button', key: 'dumps', label: 'Delete the dumped textures', icon: 'trash', value: '', desc: g.upscaled ? 'They’re upscaled already' : 'They’re only needed to make an AI upscale',
+    act: () => confirmTool({ title: 'Delete the dumped textures?', sub: `${g.dumps} go to the Recycle Bin.`, label: 'Delete', method: 'tools.storage_dumps', arg: { serials: [g.serial] } }) });
+  if (g.nBackups > 1) rows.push({ t: 'button', key: 'trim', label: 'Keep only the newest backup', icon: 'history', value: '', desc: `${plural(g.nBackups - 1, 'older backup')} go to the Recycle Bin`,
+    act: () => confirmTool({ title: 'Keep only the newest backup?', sub: `The other ${plural(g.nBackups - 1, 'backup')} of ${g.title} go to the Recycle Bin.`, label: 'Delete older backups', method: 'tools.storage_trim', arg: { serial: g.serial } }) });
+  if (g.packs) rows.push({ t: 'button', key: 'tex', label: 'Texture pack', icon: 'layers', value: '', desc: 'See it in Texture Packs',
+    act: () => { closeAllModals(true); openGameTextures({ serial: g.serial, title: g.title }); } });
+  if (rows.length === 1) rows.push({ t: 'info', label: 'Save states are managed in PCSX2 itself.' });
+  rows.push(closeRow());
+  openModal({ small: true, title: g.title, sub: `${g.total} in all`, rows });
+}
+
+// ---------------------------------------------------------------- Steam
+function syncSteamSel() {
+  const d = tools.steam;
+  const all = new Set((d.games || []).map((g) => g.serial));
+  tools.steamSel = tools.steamSel ? new Set([...tools.steamSel].filter((s) => all.has(s))) : all;
+  if (tools.steamOpts.batch === undefined) tools.steamOpts.batch = d.batch !== false;
+}
+function steamRows() {
+  const d = tools.steam, sel = tools.steamSel, rows = [];
+  if (!d.installed) return [{ t: 'info', label: "Steam isn't installed on this PC.", kind: 'warn' }];
+  if (!d.accounts.length) return [{ t: 'info', label: 'Sign in to Steam once on this PC, then come back.', kind: 'warn' }];
+  rows.push({ t: 'info', label: 'Each game becomes a non-Steam game in your Steam library, with its cover, and starts PCSX2 straight into it. PCTX doesn’t have to be open.' });
+  if (d.running) rows.push({ t: 'info', label: 'Steam is running. Close it first (Steam > Exit): it rewrites this list when it closes.', kind: 'warn' });
+  if (!d.exe) rows.push({ t: 'info', label: 'Choose the PCSX2 program first, in Settings > PCSX2.', kind: 'warn' });
+  if (d.accounts.length > 1) rows.push({ t: 'choice', key: 'acc', label: 'Steam account', value: d.account,
+    options: d.accounts.map((a) => ({ v: a.id, l: a.name + (a.recent ? ' (signed in last)' : '') })), set: (v) => { d.account = v; loadTool('steam', false); } });
+  rows.push({ t: 'toggle', key: 'fs', label: 'Start in fullscreen', on: tools.steamOpts.fullscreen, set: (on) => { tools.steamOpts.fullscreen = on; } });
+  rows.push({ t: 'toggle', key: 'batch', label: 'Close PCSX2 when the game is closed', on: tools.steamOpts.batch, set: (on) => { tools.steamOpts.batch = on; } });
+  rows.push({ t: 'button', key: 'go', label: sel.size ? `Add ${plural(sel.size, 'game')} to Steam` : 'Choose games below', cls: 'primary', disabled: !sel.size || !d.exe, act: steamAdd });
+  rows.push({ t: 'head', label: `Games  ·  ${sel.size} of ${d.games.length} chosen` });
+  rows.push({ t: 'button', key: 'all', label: sel.size === d.games.length ? 'Choose none' : 'Choose all', cls: 'center', sound: 'toggle',
+    act: () => { if (sel.size === d.games.length) sel.clear(); else d.games.forEach((g) => sel.add(g.serial)); showTool('steam', steamRows(), false); } });
+  d.games.forEach((g) => rows.push({ t: 'item', check: true, key: 'g:' + g.serial, cover: g.cover, label: g.name, desc: g.serial,
+    badges: g.inSteam ? [{ l: 'In Steam', k: 'ok' }] : [], on: sel.has(g.serial),
+    set: (on) => { on ? sel.add(g.serial) : sel.delete(g.serial); showTool('steam', steamRows(), false); } }));
+  return rows;
+}
+async function steamAdd() {
+  const d = tools.steam;
+  const r = await rpc('tools.steam_add', { account: d.account, serials: [...tools.steamSel], fullscreen: tools.steamOpts.fullscreen, batch: tools.steamOpts.batch });
+  if (r.error) { sfx.play('error'); toast(r.error, 'err', 5000); if (r.running) { d.running = true; showTool('steam', steamRows(), false); } return; }
+  sfx.play('success');
+  openModal({ small: true, hero: 'steam', title: 'Added to Steam', sub: r.message, rows: [{ t: 'button', key: 'ok', label: 'Done', cls: 'accent', act: () => closeModal() }] });
+  loadTool('steam', false);
+}
+
+// ---------------------------------------------------------------- help
+function helpRows() {
+  return [
+    { t: 'button', key: 'report', label: 'Report a problem', icon: 'alert', desc: 'Puts together what helps find the cause, ready to send', value: '', act: openReport },
+    { t: 'button', key: 'update', label: 'Check for updates', icon: 'refresh', desc: appInfo && appInfo.version ? `You have PCTX ${appInfo.version}` : '', value: '', act: checkUpdate },
+  ];
+}
+async function openReport() {
+  const list = openModal({ title: 'Report a problem', sub: '', rows: [{ t: 'info', label: 'Putting the report together…', spin: true }] });
+  const r = await rpc('tools.report');
+  if (modalList !== list) return;
+  if (r.error) return list.set([{ t: 'info', label: r.error, kind: 'err' }, closeRow()]);
+  list.set([
+    { t: 'info', label: 'Your name and user folder are replaced with placeholders. Open an issue, paste the report, and say what you did and what went wrong at the top.' },
+    { t: 'button', key: 'issue', label: 'Open a GitHub issue', cls: 'primary',
+      act: async () => { await rpc('tools.report_issue', { text: r.text }); toast('Report copied. Paste it into the issue that opened in your browser.', 'ok', 5000); } },
+    { t: 'button', key: 'copy', label: 'Copy the report', icon: 'copy', cls: 'center', act: async () => { await rpc('tools.report_copy', { text: r.text }); toast('Copied.', 'ok'); } },
+    { t: 'head', label: 'What’s in it' },
+    { t: 'mono', label: r.text },
+    closeRow()], { sub: 'Versions, settings, how PCSX2 last closed and the end of its log', animate: true });
+}
+async function checkUpdate() {
+  const list = openModal({ small: true, title: 'Checking for updates', rows: [{ t: 'info', label: 'Asking GitHub…', spin: true }] });
+  const r = await rpc('tools.update');
+  if (modalList !== list) return;
+  if (r.error) return list.set([{ t: 'info', label: r.error, kind: 'warn' }, closeRow('OK')], { title: 'Couldn’t check' });
+  if (!r.newer) return list.set([{ t: 'info', label: `You have the newest version, ${r.current}.`, kind: 'ok' }, closeRow('OK')], { title: 'PCTX is up to date' });
+  list.set([{ t: 'info', label: r.notes || '' },
+    { t: 'button', key: 'get', label: 'Open the download page', cls: 'primary', act: async () => { await rpc('tools.open_release'); closeModal(); } },
+    closeRow('Later')], { title: `PCTX ${r.latest} is out`, sub: `You have ${r.current}.` });
+}
 
 // ======================================================================= folder / file picker
 function pickFolder(title, start, onPick) { openBrowser({ title, start, folder: true, onPick }); }
@@ -1484,6 +1852,8 @@ function detailActions(d) {
   } else if (d.launchable) a.push({ id: 'launch', label: 'Play', icon: 'play', primary: true });
   a.push({ id: 'install', label: 'Enhancements', icon: 'wand', primary: !d.launchable });
   a.push({ id: 'graphics', label: 'Graphics', icon: 'chip' });
+  a.push({ id: 'saves', label: 'Saves', icon: 'card' });
+  a.push({ id: 'textures', label: 'Textures', icon: 'layers' });
   a.push({ id: 'favorite', label: d.favorite ? 'Unfavorite' : 'Favorite', icon: 'star' });
   a.push({ id: 'collections', label: 'Collections', icon: 'library' });
   a.push({ id: 'remove', label: '', icon: 'trash', iconOnly: true, title: 'Remove from library' });
@@ -1562,6 +1932,8 @@ function runDetailAction(id) {
   if (id === 'launch') return launch(it);
   if (id === 'install') { sfx.play('select'); return openEnhancements(it); }
   if (id === 'graphics') { sfx.play('select'); return openGraphics(it, back); }
+  if (id === 'saves') { sfx.play('select'); return openGameSaves(it); }
+  if (id === 'textures') { sfx.play('select'); return openGameTextures(it, back); }
   if (id === 'favorite') return toggleFavorite(it).then(back);
   if (id === 'collections') { sfx.play('select'); return openCollections(it, back); }
   if (id === 'remove') { sfx.play('select'); return openConfirmRemove(it); }
@@ -1586,7 +1958,7 @@ function route(name) {
     if (name === 'back') return modalList.onBack ? modalList.onBack() : closeModal();
     return;
   }
-  const h = screen === 'settings' ? settingsNav : screen === 'details' ? detailsNav : lib;
+  const h = isPane() ? settingsNav : screen === 'details' ? detailsNav : lib;
   if (h[name]) h[name]();
 }
 ['up', 'down', 'left', 'right', 'confirm', 'back'].forEach((n) => input.on(n, () => route(n)));
@@ -1605,7 +1977,7 @@ input.on('button3', () => {
 input.on('button4', () => { if (!osk && !modalList && screen === 'library' && games.length) setFilter(filterIdx() - 1); });
 input.on('button5', () => { if (!osk && !modalList && screen === 'library' && games.length) setFilter(filterIdx() + 1); });
 input.on('button8', () => { if (!osk && !modalList && screen === 'library') toggleMode(); });
-input.on('button9', () => { if (osk) return closeOsk('done'); if (!modalList) showScreen(screen === 'settings' ? 'library' : 'settings'); });
+input.on('button9', () => { if (osk) return closeOsk('done'); if (!modalList) showScreen(isPane() ? 'library' : 'settings'); });
 input.onModeChange(renderPrompt);
 
 window.addEventListener('keydown', (e) => {
@@ -1730,10 +2102,10 @@ function renderPrompt() {
     else { left.push(hint(K('\u2190') + K('\u2192'), 'Move')); right.push(hint(K('F'), 'Favorite'), hint(K('Enter'), lbl), hint(K('Esc'), 'Back')); if (detailsFor && detailsFor.launchable) right.unshift(hint(K('P'), 'Play')); }
     $('prompt').innerHTML = left.join('') + '<span class="grow"></span>' + right.join(''); return;
   }
-  const row = modalList ? modalList.current() : (screen === 'settings' && zone === 'rows' ? paneList.current() : null);
+  const row = modalList ? modalList.current() : (isPane() && zone === 'rows' ? paneList.current() : null);
   const adjustable = row && (row.t === 'slider' || row.t === 'choice');
   const it = cur(), game = !modalList && screen === 'library' && zone === 'shelf' && isGame(it);
-  const confirmLabel = modalList ? 'Choose' : zone === 'nav' ? 'Open' : row && (row.t === 'toggle' || row.t === 'check') ? 'Toggle'
+  const confirmLabel = modalList ? 'Choose' : zone === 'nav' ? 'Open' : row && (row.t === 'toggle' || row.t === 'check' || (row.t === 'item' && row.check)) ? 'Toggle'
     : screen === 'library' && zone === 'shelf' && isGame(it) ? 'Details'
     : screen === 'library' && zone === 'chips' ? (chipIdx === 0 ? 'Search' : chipIdx === filterList().length + 1 ? 'Change sort' : 'Select') : 'Select';
   const backLabel = modalList ? 'Close' : query && screen === 'library' && (zone === 'shelf' || zone === 'chips') ? 'Clear search'
@@ -1747,14 +2119,14 @@ function renderPrompt() {
       right.unshift(hint(P('top'), it.favorite ? 'Unfavorite' : 'Favorite'));
     }
     if (!modalList && screen === 'library' && games.length) left.push(hint(`<span class="pad wide">${L.lb}</span><span class="pad wide">${L.rb}</span>`, 'Filter'), hint(W('view'), mode === 'grid' ? 'Shelf' : 'Grid'));
-    if (!modalList) left.push(hint(W('menu'), screen === 'settings' ? 'Library' : 'Settings'));
+    if (!modalList) left.push(hint(W('menu'), isPane() ? 'Library' : 'Settings'));
   } else if (dev === 'mouse') {
     left.push(hint(M('Click'), 'Select'), hint(M('Scroll'), 'Browse'), hint(M('Right-click'), backLabel));
     if (game && it.launchable) left.push(hint(M('Double-click'), 'Play'));
   } else {
     left.push(hint(K('←') + K('↑') + K('↓') + K('→'), adjustable ? 'Move / Adjust' : 'Move'));
     if (!modalList && screen === 'library' && games.length) left.push(hint(K('S'), 'Search'), hint(K('Q') + K('E'), 'Filter'), hint(K('G'), mode === 'grid' ? 'Shelf' : 'Grid'));
-    if (!modalList) left.push(hint(K('Tab'), screen === 'settings' ? 'Library' : 'Settings'));
+    if (!modalList) left.push(hint(K('Tab'), isPane() ? 'Library' : 'Settings'));
     right.push(hint(K('Enter'), confirmLabel), hint(K('Esc'), backLabel));
     if (game) { if (it.launchable) right.unshift(hint(K('P'), 'Play')); right.unshift(hint(K('F'), it.favorite ? 'Unfavorite' : 'Favorite')); }
   }
@@ -1770,6 +2142,7 @@ window.setGames = function (list) {
   renderTiles(keep);
   if (first && games.length && screen === 'library' && (zone === 'welcome' || zone === 'chips')) { zone = 'shelf'; refreshFocus(); }
   if (screen === 'settings' && CATS[catIdx].id === 'library') loadCategory(false);
+
   loadCollections();
   if (screen === 'details' && detailsFor) {
     const g = games.find((x) => x.serial === detailsFor.serial);

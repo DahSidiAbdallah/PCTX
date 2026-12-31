@@ -39,6 +39,7 @@ import discs
 import flags
 import net
 import tools_dialogs
+import bp_tools
 
 # Application icon: multi-resolution .ico with hand-tuned small sizes (see
 # tools/build_icons.py), used for the window, taskbar and title bar.
@@ -792,10 +793,16 @@ def _bundled_title_index() -> Dict[str, str]:
         for name in ('ulist2.html', 'plist2.html', 'jlist2.html'):
             path = os.path.join(_ASSETS_DIR, name)
             try:
-                with open(path, 'r', encoding='utf-8', errors='replace') as fh:
-                    doc = fh.read()
+                # PSXDataCenter's pages are Windows-1252 (en dashes, accents);
+                # reading them as UTF-8 turned those into "\ufffd".
+                with open(path, 'rb') as fh:
+                    raw = fh.read()
             except OSError:
                 continue
+            try:
+                doc = raw.decode('utf-8')
+            except UnicodeDecodeError:
+                doc = raw.decode('cp1252', errors='replace')
             for row in _ROW_RE.finditer(doc):
                 cells = [(attrs, _cell_text(body)) for attrs, body in _TD_RE.findall(row.group(1))]
                 serials = [tok for _a, t in cells for tok in t.upper().split() if SERIAL_RE.fullmatch(tok)]
@@ -808,6 +815,7 @@ def _bundled_title_index() -> Dict[str, str]:
                         title = max(rest, key=lambda c: _score_title_candidate(*c))[0]
                 if not title or title.upper() in ('INFO', 'TITLE', 'N/A', 'UNKNOWN'):
                     continue
+                title = title.replace("\u2013", "-").replace("\u2014", "-")
                 for ser in serials:
                     index.setdefault(ser, title)
         _TITLE_INDEX = index
@@ -7892,18 +7900,18 @@ class LibraryView(QWidget):
                                      "Back up or restore the selected game's saves")
         self.act_doctor = self._act("Troubleshoot PCSX2…", "settings", lambda: self.open_doctor(), None,
                                     "Why PCSX2 crashed, and what's hooked into it (ReShade, overlays)")
-        self.act_saves = self._act("Save Manager…", "folder", self.open_save_manager, None,
+        self.act_saves = self._act("Save Manager…", "memcard", self.open_save_manager, None,
                                    "See, export, import and copy the saves on your memory cards")
-        self.act_steam = self._act("Add Games to Steam…", "launch", self.open_steam, None,
+        self.act_steam = self._act("Add Games to Steam…", "steam", self.open_steam, None,
                                    "Add your games to Steam, with covers, to play them from Steam Big Picture")
-        self.act_storage = self._act("Storage…", "folder", self.open_storage, None,
+        self.act_storage = self._act("Storage…", "storage", self.open_storage, None,
                                      "How much space each game's texture packs, dumps and saves take")
         self.act_chd = self._act("Shrink Disc Images (CHD)…", "folder", self.open_chd, None,
                                  "Convert disc images to CHD, which PCSX2 plays directly and takes less space")
         self.act_cheats = self._act("Cheat Editor", "cheats", self._open_in_cheats, None,
                                     "Open the selected game in the cheat editor")
-        self.act_textures = self._act("Texture Manager", "textures", self._open_in_textures, None,
-                                      "Open the texture pack manager")
+        self.act_textures = self._act("Texture Packs", "textures", self._open_in_textures, None,
+                                      "The selected game's texture pack and dumped textures")
         self.act_launch = self._act("Play", "launch", self._play_selected, "Ctrl+L",
                                     "Start the selected game in PCSX2")
         self.act_folder = self._act("Open Disc Folder", "folder", self._open_game_folder, None,
@@ -8139,10 +8147,18 @@ class LibraryView(QWidget):
             if os.path.isfile(self.LIBRARY_STORE):
                 with open(self.LIBRARY_STORE, 'r', encoding='utf-8') as f:
                     data = json.load(f)
+                repaired = False
                 for d in data:
                     ge = _dict_to_entry(d)
                     if ge.serial:
+                        # Titles saved before the title lists were read with the
+                        # right encoding have "\ufffd" in them; look them up again.
+                        if "\ufffd" in (ge.title or ""):
+                            ge.title = bundled_lookup_title(ge.serial) or ge.title.replace("\ufffd", "-")
+                            repaired = True
                         self.games[ge.serial] = ge
+                if repaired:
+                    self._save_library()
         except Exception as e:
             logger.warning(f"[LibraryView] Failed to load library: {e}")
 
@@ -8563,6 +8579,7 @@ class LibraryView(QWidget):
         menu.addAction(self.act_install)
         menu.addAction(self.act_graphics)
         menu.addAction(self.act_backups)
+        menu.addAction(self.act_saves)
         menu.addSeparator()
         menu.addAction(self.act_favorite)
         sub = self._collections_menu(menu)
@@ -8753,7 +8770,11 @@ class LibraryView(QWidget):
             self.parent.open_advanced_cheats()
 
     def _open_in_textures(self):
-        self.parent.open_advanced_textures()
+        game = self._selected_game()
+        self.open_texture_packs(game.serial if game else None)
+
+    def open_texture_packs(self, serial: Optional[str] = None):
+        tools_dialogs.TexturePacksDialog(self, serial=serial).exec()
 
     def _open_game_folder(self):
         game = self._selected_game()
@@ -8991,10 +9012,12 @@ class LibraryView(QWidget):
         return {
             "install.prepare": self._rpc_install_prepare,
             "install.apply": self._rpc_install_apply,
+            **bp_tools.methods(self)[1],
         }
 
     def bp_rpc_methods(self) -> Dict[str, Any]:
         return {
+            **bp_tools.methods(self)[0],
             "settings.get": lambda a: self._rpc_settings(),
             "settings.set_option": self._rpc_set_option,
             "settings.set_path": self._rpc_set_path,
@@ -10021,9 +10044,10 @@ class LibraryView(QWidget):
             results.append("Nothing to change.")
         return results
 
-    def _sync_selected(self):
+    def _sync_selected(self, tab: Optional[str] = None):
         """Classic: search in the background, then the Install dialog, then
-        install in the background with progress in the status bar."""
+        install in the background with progress in the status bar. `tab`
+        ("textures") opens the dialog on that tab."""
         game = self._selected_game()
         if not game or self._busy:
             return
@@ -10035,6 +10059,10 @@ class LibraryView(QWidget):
                 self._notify(err, "Can't search", warn=True)
                 return
             dlg = EnhancementsDialog(game, o, parent=self)
+            if tab == "textures":
+                for i in range(dlg.tabs.count()):
+                    if dlg.tabs.tabText(i).startswith("Texture"):
+                        dlg.tabs.setCurrentIndex(i)
             if dlg.exec() != QDialog.Accepted:
                 return
             self.parent.show_progress(0, 0, "Applying…")
@@ -10344,7 +10372,8 @@ class LibraryView(QWidget):
 
     def open_save_manager(self):
         if self._need_data_dir("Save Manager"):
-            tools_dialogs.SaveManagerDialog(self).exec()
+            game = self._selected_game()
+            tools_dialogs.SaveManagerDialog(self, serial=game.serial if game else None).exec()
 
     def open_steam(self):
         tools_dialogs.SteamDialog(self).exec()
@@ -11246,7 +11275,8 @@ class MainWindow(QMainWindow):
         cheats_act = QAction("Advanced Cheat Editor…", self)
         cheats_act.triggered.connect(self.open_advanced_cheats)
         m.addAction(cheats_act)
-        textures_act = QAction("Advanced Texture Manager…", self)
+        textures_act = QAction("Texture Packs…", self)
+        set_icon(textures_act, "textures")
         textures_act.triggered.connect(self.open_advanced_textures)
         m.addAction(textures_act)
 
@@ -11308,7 +11338,8 @@ class MainWindow(QMainWindow):
         self._open_widget_dialog(self.cheats_tab, "Advanced Cheat Editor")
 
     def open_advanced_textures(self):
-        self._open_widget_dialog(self.textures_tab, "Advanced Texture Manager")
+        """Tools > Texture Packs: every game's pack and dumped textures."""
+        self.library_view.open_texture_packs()
 
     def _about(self):
         QMessageBox.information(
